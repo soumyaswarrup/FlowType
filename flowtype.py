@@ -37,6 +37,7 @@ SAMPLE_RATE = 16000
 DEFAULT_CONFIG = {
     "hotkey_hold": "ctrl+alt",
     "hotkey_toggle": "ctrl+shift+space",
+    "hotkey_quick_capture": "ctrl+shift+f12",
     "model": "small.en",
     "device": "auto",            # auto = use an NVIDIA GPU if one is set up, else CPU
     "compute_type": "auto",
@@ -63,6 +64,7 @@ DEFAULT_CONFIG = {
     "pause_in_apps": ["1password", "bitwarden", "keepass", "lastpass", "dashlane", "netbanking",
                       "internet banking"],
     "meeting_folder": "",
+    "quick_capture_folder": "",
     "command_mode": True,
     "tone": "auto",               # auto | casual | professional | code | plain (tray -> Tone)
     "live_preview": True,
@@ -330,7 +332,7 @@ class App:
 
     def start_recording(self, source):
         import textproc as tp
-        if source in ("hold", "toggle", "mouse") and tp.is_paused_app(foreground_title(), self.cfg.get("pause_in_apps")):
+        if source in ("hold", "toggle", "mouse", "quick_capture") and tp.is_paused_app(foreground_title(), self.cfg.get("pause_in_apps")):
             self.ui.put(("info", "FlowType is paused in this app (Settings → Privacy)"))
             return
         with self.lock:
@@ -363,7 +365,8 @@ class App:
         import textproc as tp
         tone = self.tone_setting()
         label = "Listening" + ("" if tone == "auto" else " · " + tp.TONES[tone])
-        prefix = {"toggle": "Hands-free · ", "meeting": "Meeting notes · "}.get(source, "")
+        prefix = {"toggle": "Hands-free · ", "meeting": "Meeting notes · ",
+          "quick_capture": "Quick capture · "}.get(source, "")
         if source == "meeting":
             label = "recording - tray menu to stop"
         self.ui.put(("listening", prefix + label))
@@ -397,6 +400,11 @@ class App:
             self.jobs.put((audio, "", "meeting"))
             self.update_tray()
             return
+        if self.rec_source == "quick_capture":
+            self.ui.put(("working", "Saving your quick capture"))
+            self.jobs.put((audio, "", "quick_capture"))
+            self.update_tray()
+            return
         mode = "command" if self.command else "dictate"
         self.ui.put(("working", "Understanding your command" if mode == "command" else "Transcribing"))
         self.jobs.put((audio, foreground_title(), mode))
@@ -428,6 +436,9 @@ class App:
                 raw = self.transcribe_local(audio)
                 if not raw.strip():
                     self.ui.put(("hide", ""))
+                    continue
+                if mode == "quick_capture":
+                    self.save_quick_capture(raw)
                     continue
                 if mode == "command":
                     self.run_command(raw, title)
@@ -690,6 +701,42 @@ class App:
         except Exception as e:
             log.warning("History write failed: %s", e)
 
+
+    # ---- quick capture: short, local notes saved without typing into another app
+    def quick_capture_dir(self):
+        configured = self.cfg.get("quick_capture_folder") or ""
+        default = os.path.join(os.path.expanduser("~"), "Documents", "FlowType", "Inbox")
+        folder = os.path.expandvars(os.path.expanduser(configured)) if configured.strip() else default
+        os.makedirs(folder, exist_ok=True)
+        return folder
+
+    def save_quick_capture(self, raw):
+        import textproc as tp
+        text = " ".join(raw.split()).strip()
+        if self.cfg.get("spoken_punctuation"):
+            text = tp.spoken_punctuation(text)
+        if not text:
+            self.ui.put(("error", "No speech found"))
+            return
+        now = datetime.datetime.now()
+        path = os.path.join(self.quick_capture_dir(), now.strftime("%Y-%m-%d.md"))
+        new_file = not os.path.exists(path) or os.path.getsize(path) == 0
+        with open(path, "a", encoding="utf-8") as f:
+            if new_file:
+                f.write(f"# Quick captures — {now:%A, %d %B %Y}\\n\\n")
+            f.write(f"- **{now:%H:%M}** {text}\\n")
+        log.info("Quick capture saved to %s", path)
+        self.ui.put(("info", f"Quick note saved · {now:%H:%M}"))
+
+    def toggle_quick_capture(self, *_):
+        if self.recording:
+            if self.rec_source == "quick_capture":
+                threading.Thread(target=self.stop_recording, daemon=True).start()
+            else:
+                self.ui.put(("info", "Stop the current recording before starting a quick capture"))
+        else:
+            threading.Thread(target=self.start_recording, args=("quick_capture",), daemon=True).start()
+        self.update_tray()
 
     # ---- meeting notes & file transcription (long audio, with timestamps)
     def meetings_dir(self):
@@ -1140,6 +1187,8 @@ class App:
             M("Settings…", self.open_settings, default=True),
             M(lambda item: "Stop meeting notes" if self.recording and self.rec_source == "meeting" else "Start meeting notes",
               self.toggle_meeting),
+            M(lambda item: "Stop quick capture" if self.recording and self.rec_source == "quick_capture" else "Start quick capture",
+              self.toggle_quick_capture),
             M("Transcribe an audio / video file…", self.transcribe_file),
             M(lambda item: f"Paste last dictation ({self.cfg.get('hotkey_paste_last', 'ctrl+alt+v').title()})",
               lambda *_: self.paste_last()),
@@ -1168,6 +1217,7 @@ class App:
               checked=lambda item: bool(self.cfg.get("auto_send"))),
             pystray.Menu.SEPARATOR,
             M("Open meeting notes folder", lambda *_: ps.open_path(self.meetings_dir())),
+            M("Open quick capture inbox", lambda *_: ps.open_path(self.quick_capture_dir())),
             M("Open history", lambda *_: os.path.exists(HISTORY_PATH) and ps.open_path(HISTORY_PATH)),
             M("Open log", lambda *_: ps.open_path(LOG_PATH)),
             M("Restart FlowType", self.restart),
@@ -1218,6 +1268,10 @@ class App:
                     self.kb.add_hotkey(self.cfg.get(key, default), fn)
             except Exception as e:
                 log.error("Hotkey %s not registered: %s", key, e)
+        try:
+            self.kb.add_hotkey(self.cfg.get("hotkey_quick_capture", "ctrl+shift+f12"), self.toggle_quick_capture)
+        except Exception as e:
+            log.error("Quick capture hotkey not registered: %s", e)
         self.kb.hook(self._on_key)
         self.start_tray()
         log.info("FlowType started")
