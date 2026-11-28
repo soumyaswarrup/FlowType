@@ -74,6 +74,8 @@ Check with your IT team first if your company has rules about installing softwar
 |---|---|
 | **Hold `Ctrl + Alt`**, speak, release | Your words are typed where the cursor is (you see them live while you talk) |
 | **`Ctrl + Shift + Space`** | Hands-free: press once to start, again to stop |
+| **`Ctrl + Shift + F12`** | Quick Capture: toggle a local voice note without needing a text field |
+| Open the tray menu → **Open quick capture inbox** | Open today’s dated Markdown notes in `Documents/FlowType/Inbox` (or your chosen folder) |
 | End with **"send it"** / "send it now" / "forward it" / "… Send." | Types the message **and sends it** (Enter; Ctrl+Enter in Gmail/Outlook) |
 | Say **"new line"** / **"new paragraph"** | Line / paragraph break |
 | Say **"scratch that"** | Deletes the sentence you just said |
