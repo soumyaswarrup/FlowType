@@ -6,6 +6,7 @@ FlowType is a voice-typing app. This page explains exactly what leaves your comp
 - **Your voice.** Audio is recorded only while you hold the hotkey (or use hands-free mode) and is turned into text **locally** by the Whisper speech model. Audio is never uploaded or saved.
 - **Your history, settings, snippets and learned words.** Saved only on your computer (`history.jsonl`, `config.json`, in the FlowType folder or `%APPDATA%\FlowType`). You can delete them at any time and switch history off in the settings.
 - **Meeting recordings and file transcripts.** The audio is transcribed on your computer and the notes are saved in `Documents\FlowType` (or next to the file you picked). The audio itself is not kept.
+- **Quick captures.** Audio is transcribed locally and the timestamped text is saved in daily Markdown files in `Documents\FlowType\Inbox` (or your chosen folder). Quick captures do not use AI or online grammar checking.
 - **Read aloud.** Uses your computer's own voice; the text isn't sent anywhere.
 - **Keyboard and mouse.** FlowType watches only its own shortcut keys (e.g. Ctrl+Alt) and, if you turn it on, one mouse button, to know when to listen. It does not record or store what you type.
 
