@@ -7,7 +7,7 @@ import platform_support as ps
 
 _open = {}
 
-RESTART_KEYS = ("hotkey_hold", "hotkey_toggle", "hotkey_learn", "hotkey_paste_last",
+RESTART_KEYS = ("hotkey_hold", "hotkey_toggle", "hotkey_quick_capture", "hotkey_learn", "hotkey_paste_last",
                 "hotkey_read_aloud", "mouse_button", "device")
 
 MODELS = [("base.en", "Fast - base.en"), ("small.en", "Balanced - small.en"),
@@ -73,6 +73,7 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
 
     for key, text, default in (("hotkey_hold", "Hold to talk", "ctrl+alt"),
                                ("hotkey_toggle", "Hands-free on / off", "ctrl+shift+space"),
+                               ("hotkey_quick_capture", "Quick capture on / off", "ctrl+shift+f12"),
                                ("hotkey_paste_last", "Paste last dictation", "ctrl+alt+v"),
                                ("hotkey_read_aloud", "Read selection aloud", "ctrl+alt+r"),
                                ("hotkey_learn", "Learn selected word", "ctrl+alt+d")):
@@ -81,6 +82,12 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
         ttk.Entry(g, textvariable=var, width=36).grid(row=row, column=1, sticky="w")
         getters[key] = (lambda v=var: v.get().strip().lower())
         row += 1
+
+    label(g, "Quick capture folder (blank = Documents/FlowType/Inbox)", row)
+    capture_folder = tk.StringVar(value=cfg.get("quick_capture_folder", ""))
+    ttk.Entry(g, textvariable=capture_folder, width=36).grid(row=row, column=1, sticky="w")
+    getters["quick_capture_folder"] = lambda: capture_folder.get().strip()
+    row += 1
 
     for key, text, choices, current in (
             ("model", "Speed vs accuracy", MODELS + ([(cfg.get("model"), cfg.get("model"))]
@@ -201,7 +208,7 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
         grammar = new.pop("_grammar")
         new_model = new.pop("model")
         new_tone = new.pop("tone")
-        for key in ("hotkey_hold", "hotkey_toggle", "hotkey_paste_last", "hotkey_read_aloud", "hotkey_learn"):
+        for key in ("hotkey_hold", "hotkey_toggle", "hotkey_quick_capture", "hotkey_paste_last", "hotkey_read_aloud", "hotkey_learn"):
             if not new[key] and key != "hotkey_paste_last" and key != "hotkey_read_aloud":
                 messagebox.showerror("FlowType", "Hotkeys can't be empty.", parent=w)
                 return
