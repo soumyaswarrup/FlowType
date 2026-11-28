@@ -723,8 +723,8 @@ class App:
         new_file = not os.path.exists(path) or os.path.getsize(path) == 0
         with open(path, "a", encoding="utf-8") as f:
             if new_file:
-                f.write(f"# Quick captures — {now:%A, %d %B %Y}\\n\\n")
-            f.write(f"- **{now:%H:%M}** {text}\\n")
+                f.write(f"# Quick captures — {now:%A, %d %B %Y}\n\n")
+            f.write(f"- **{now:%H:%M}** {text}\n")
         log.info("Quick capture saved to %s", path)
         self.ui.put(("info", f"Quick note saved · {now:%H:%M}"))
 
