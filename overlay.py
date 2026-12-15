@@ -17,15 +17,15 @@ import platform_support as ps
 
 SS = 2  # draw at 2x, then scale down = smooth edges
 
-BG_TOP = (30, 32, 46)
-BG_BOTTOM = (14, 15, 24)
+BG_TOP = (36, 35, 37)
+BG_BOTTOM = (14, 14, 15)
 EDGE = (255, 255, 255, 26)
 TEXT = (243, 244, 246)
-MUTED = (156, 163, 175)
+MUTED = (199, 198, 201)
 GREEN = (34, 197, 94)
 RED = (239, 68, 68)
 AMBER = (245, 158, 11)
-WAVES = [(167, 139, 250), (96, 165, 250), (34, 211, 238)]           # dictation: violet, blue, cyan
+WAVES = [(255, 205, 136), (255, 124, 78), (255, 150, 187)]           # dictation: amber, coral, pink
 WAVES_CMD = [(251, 191, 36), (249, 115, 22), (244, 63, 94)]         # command mode: amber, orange, rose
 
 FONT_FILES = {
@@ -166,7 +166,9 @@ class Overlay:
         command = bool(getattr(self.app, "command", False))
 
         if st == "listening":
-            self.W = int((600 if preview else 340) * s)
+            label_width = self.f_main.getlength(self.text) / SS
+            desired = 580 * s if preview else max(236 * s, 154 * s + label_width)
+            self.W = int(min(desired, self.root.winfo_screenwidth() * 0.92))
         else:
             tw = self.f_main.getlength(self.text + "...") / SS
             self.W = int(min(max(tw + 80 * s, 220 * s), self.root.winfo_screenwidth() * 0.9))
@@ -198,16 +200,17 @@ class Overlay:
             d.ellipse((ix - r, cy - r, ix + r, cy + r), fill=accent + (255,))
             self._mic_glyph(d, ix, cy, r * 0.62)
             # waves
-            x0, x1 = int(56 * s * SS), int(214 * s * SS)
+            unit = s * SS
+            tx = int(min((154 if preview else 130) * unit, max(94 * unit, W - 24 * unit - label_width * SS)))
+            x0, x1 = int(54 * unit), int(tx - 16 * unit)
             amp = (3 + 15 * self.lvl) * s * SS
             self._waves(d, x0, x1, cy, amp, t, WAVES_CMD if command else WAVES, g)
             # words / label + timer
-            tx = int(228 * s * SS)
             secs = int(t - self.app.rec_started) if self.app.recording else 0
             timer = "%d:%02d" % (secs // 60, secs % 60)
             room = W - tx - int(24 * s * SS)
-            main = self._text_fit(preview, self.f_main, room) if preview else self.text
-            sub = f"{timer}  ·  {self.text}" if preview else timer
+            main = self._text_fit(preview or self.text, self.f_main, room)
+            sub = f"{timer}  ·  {self.text}" if preview and self.f_sub.getlength(timer + "  ·  " + self.text) <= room else timer
             d.text((tx, cy - 3 * s * SS), main, font=self.f_main, fill=TEXT + (255,), anchor="ls")
             d.text((tx, cy + 15 * s * SS), sub, font=self.f_sub, fill=MUTED + (255,), anchor="ls")
         else:
@@ -291,6 +294,12 @@ class Overlay:
         try:
             while True:
                 state, text = self.app.ui.get_nowait()
+                if state == "history_changed":
+                    import settings_window
+                    window = settings_window._open.get("w")
+                    if window and window.winfo_exists():
+                        window.event_generate("<<RefreshHome>>")
+                    continue
                 if state == "ask":  # input box requested from another thread
                     import tkinter as tk
                     from tkinter import simpledialog
@@ -302,12 +311,18 @@ class Overlay:
                     finally:
                         w.destroy()
                     continue
-                if state == "settings":
+                if state in ("settings", "history", "pad"):
                     try:
-                        self.app.show_settings()
+                        if state == "pad":
+                            import settings_window
+                            settings_window.open_pad(self.root, self.app)
+                        elif state == "history":
+                            self.app.show_history()
+                        else:
+                            self.app.show_settings()
                     except Exception as e:
                         import logging
-                        logging.getLogger("FlowType").error("Settings window failed: %s", e, exc_info=True)
+                        logging.getLogger("FlowType").error("Tray window failed: %s", e, exc_info=True)
                     continue
                 if state == "pick_file":
                     from tkinter import filedialog

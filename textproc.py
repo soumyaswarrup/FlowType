@@ -3,6 +3,7 @@ and optional LLM polishing. Pure Python, no platform dependencies."""
 import json
 import os
 import re
+import unicodedata
 import urllib.error
 import urllib.request
 
@@ -23,7 +24,7 @@ HALLUCINATIONS = {
 def apply_replacements(text, replacements):
     for spoken, written in (replacements or {}).items():
         if spoken:
-            text = re.sub(r"(?i)(?<!\w)" + re.escape(spoken) + r"(?!\w)", written, text)
+            text = re.sub(r"(?i)(?<!\w)" + re.escape(spoken) + r"(?!\w)", lambda _: written, text)
     return text
 
 
@@ -366,23 +367,52 @@ SNIPPET_RE = re.compile(r"(?i)^\s*(?:please\s+)?(?:insert|paste|type|add|put|sni
 
 
 def _norm(s):
-    return re.sub(r"[^a-z0-9 ]+", "", re.sub(r"^(?:my|the|our)\s+", "", s.lower().strip())).strip()
+    s = unicodedata.normalize("NFC", s.casefold())
+    s = re.sub(r"^(?:my|the|our)\s+", "", s.strip())
+    # Keep combining marks (including Indic vowel signs) attached to letters.
+    return " ".join("".join(c for c in s if c.isalnum() or c.isspace()
+                            or unicodedata.category(c).startswith("M")).split())
 
 
 def find_snippet(raw, snippets):
-    """'Insert my signature' -> the saved 'signature' text, else None."""
+    """Expand a unique match, preserving typo tolerance for long ASCII names."""
     import difflib
-    if not snippets:
-        return None
     m = SNIPPET_RE.match(raw or "")
-    if not m:
+    if not m or not snippets:
         return None
     said = _norm(m.group(1))
-    keys = {_norm(k): v for k, v in snippets.items()}
+    if not said:
+        return None
+    keys = {}
+    for name, value in snippets.items():
+        key = _norm(name)
+        keys[key] = None if key in keys else value
     if said in keys:
         return keys[said]
-    close = difflib.get_close_matches(said, list(keys), n=1, cutoff=0.75)
-    return keys[close[0]] if close else None
+    if said.isascii() and len(said) >= 6:
+        close = difflib.get_close_matches(said, [k for k in keys if k.isascii()],
+                                          n=2, cutoff=0.85)
+        if len(close) == 1:
+            return keys[close[0]]
+    return None
+
+
+def local_dictation(raw):
+    """Explicit local commands bypass rewriting and sending. None means normal speech."""
+    literal = re.fullmatch(r"literal text[,:]?\s+(.+)", raw.strip(), re.I | re.S)
+    if literal:
+        return literal[1]
+    match = re.fullmatch(r"(bullet|numbered|check)\s*list[,:.\s]+(.+)", raw.strip(), re.I | re.S)
+    if not match:
+        return None
+    items = re.split(r"\bnext item\b", match[2], flags=re.I)
+    items = [item.strip(" \t\n.,;:") for item in items]
+    if len(items) < 2 or not all(items):
+        return None
+    kind = match[1].lower()
+    def prefix(n):
+        return {"check": "- [ ]", "bullet": "•", "numbered": f"{n}."}[kind]
+    return "\n".join(f"{prefix(i)} {item}" for i, item in enumerate(items, 1))
 
 
 # ---------------------------------------------------------------- learning words
@@ -525,12 +555,30 @@ def casual_style(text):
     return chat_style(_swap(text.strip(), _CASUAL_WORDS))
 
 
-def choose_tone(setting, title):
-    """The tone to write in: the one you picked, or (Auto) one that matches the app."""
+STYLE_DEFAULTS = {"chat": "casual", "work": "casual", "email": "professional",
+                  "doc": "professional", "other": "plain", "code": "code"}
+
+
+def choose_tone(setting, title, styles=None):
+    """Global overrides take priority over the local app profile."""
     if setting and setting != "auto":
         return setting
     kind = app_kind(title)
-    return {"chat": "casual", "code": "code", "email": "professional", "doc": "professional"}.get(kind, "plain")
+    if kind == "chat" and any(key in title.casefold() for key in
+                              ("slack", "microsoft teams", "| teams", "google chat", "linkedin messaging")):
+        kind = "work"
+    selected = (styles or {}).get(kind)
+    if kind != "code" and selected in ("casual", "professional", "plain"):
+        return selected
+    return STYLE_DEFAULTS[kind]
+
+
+def style_text(text, tone):
+    if text and tone == "professional":
+        return professional_style(text)
+    if text and tone == "casual":
+        return casual_style(text)
+    return text
 
 
 # ---------------------------------------------------------------- spoken punctuation (opt-in)
@@ -575,7 +623,8 @@ def compute_stats(history_path, days=7):
     """Words dictated in the last `days` days and rough typing time saved
     (typing ~40 words/min vs speaking ~140 words/min)."""
     import datetime as _dt
-    words = sessions = 0
+    words = sessions = timed_words = 0
+    seconds = 0.0
     since = _dt.datetime.now() - _dt.timedelta(days=days)
     try:
         with open(history_path, "r", encoding="utf-8") as f:
@@ -584,14 +633,19 @@ def compute_stats(history_path, days=7):
                     d = json.loads(line)
                     if _dt.datetime.fromisoformat(d["time"]) < since:
                         continue
-                    words += len(re.findall(r"\w+", d.get("text", "")))
+                    count = len(re.findall(r"\w+", d.get("text", "")))
+                    words += count
+                    duration = d.get("seconds")
+                    if isinstance(duration, (float, int)) and duration > 0:
+                        seconds += duration
+                        timed_words += count
                     sessions += 1
                 except Exception:
                     continue
     except FileNotFoundError:
         pass
     saved_min = words / 40.0 - words / 140.0
-    return {"words": words, "sessions": sessions, "saved_min": max(0.0, saved_min)}
+    return {"words": words, "sessions": sessions, "wpm": round(60 * timed_words / seconds) if seconds else None, "saved_min": max(0.0, saved_min)}
 
 
 def stats_line(st):

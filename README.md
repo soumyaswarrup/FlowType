@@ -3,14 +3,37 @@
 Hold a key, speak, and your words are typed into **any app** on Windows, macOS or Linux: WhatsApp Web, Gmail, Outlook, Word, Slack, ChatGPT, Claude…
 Speech recognition runs **offline on your PC** (OpenAI Whisper via faster-whisper). Free, no account needed.
 
-![FlowType on-screen indicator](screenshot.png)
+[Download and setup guide](https://flowtype-studio.vercel.app/download.html) · [Windows x64 preview](https://github.com/soumyaswarrup/FlowType/releases/download/v1.6.0-preview.1/FlowType-Setup.exe) · [Apple silicon preview](https://github.com/soumyaswarrup/FlowType/releases/download/v1.6.0-preview.1/FlowType-macOS-arm64.zip) · [Web studio](https://flowtype-studio.vercel.app/)
+
+The desktop preview is unsigned on Windows and ad-hoc signed without Apple notarization on Mac. Web studio uses browser speech recognition, which may send audio to the browser provider.
+
+## Desktop preview
+
+Open the orange F in the Windows tray or Mac menu bar. **Open dictation pad** records into an editable draft. Stop recording and choose **Copy draft** when ready. This button bypasses automatic paste, sending, saved history and online cleanup. The regular global shortcuts still type in the focused app.
+
+Preview builds are available as artifacts on successful desktop preview runs in GitHub Actions. Windows uses the per-user setup executable. For Apple silicon, unzip the matching arm64 package and move FlowType.app to Applications. The Mac preview is ad-hoc signed and has no Apple notarization. If macOS blocks the preview, use the source instructions below. Grant FlowType microphone access for speech, plus Accessibility and Input Monitoring for system shortcuts. Mac app data lives in ~/Library/Application Support/FlowType.
+
+To build on macOS with Python 3.12, install the packages in requirements.txt and PyInstaller, then run `bash scripts/macos/build.sh` on the target architecture.
+
+## Try these offline commands
+
+| Say | Result |
+| --- | --- |
+| Literal text send it | Types “send it” without pressing Enter |
+| Checklist call Rahul next item book tickets | Two Markdown checkboxes |
+| Bullet list pricing next item timeline | Two bullet points |
+| Numbered list draft next item review | Two numbered lines |
+
+Start with the command and say **next item** between entries. These commands use the local transcript directly, skip AI and grammar services, and suppress auto-send. They require voice commands to be enabled. Literal mode preserves punctuation supplied by the speech model.
+
+Choose **Open history** from the tray to search the latest 500 saved entries by app or text. Select a result, switch between original and final wording, then choose **Copy text**. Refresh to include new dictations. Older entries may already contain punctuation edits. The display limit does not delete older records. Manage storage in **Settings → Privacy**.
 
 ## ⬇️ Install — pick one
 
-### Windows (recommended): the installer
+### Windows stable release installer
 1. Go to **[Releases](../../releases/latest)** and download **`FlowType-Setup.exe`**.
 2. Run it and click through the usual installer: *Next → Install → Finish*. It adds FlowType to the Start menu (plus a Desktop icon and start-at-sign-in if you tick those), and starts it.
-   - If Windows says *"Windows protected your PC"*, click **More info → Run anyway**. That appears for every new app that isn't code-signed yet.
+   - If Windows says *"Windows protected your PC"*, use the source installation instructions below or Web studio.
 3. The first launch downloads the speech model (~500 MB), so wait a few minutes before your first try.
 4. To uninstall: **Settings → Apps → FlowType → Uninstall**.
 
@@ -101,7 +124,7 @@ Command mode needs an AI. Pick one in the tray menu → **Command mode AI**:
 With Groq or Claude, the selected text and your instruction are sent to that service.
 
 ### 2. Voice snippets
-Say **"insert my signature"** (or "paste my email address", etc.) and saved text is pasted. Edit them in **Settings → Snippets** (one per line: `name = text`, `\n` for a new line), or in `config.json`:
+Say **"insert my signature"** (or "paste my email address", etc.) and saved text is pasted. Open **Snippets → New snippet**, enter the spoken name and a multiline reply, then click **Apply → Save changes**. Search by name or content to edit an existing reply. You can also edit `config.json`:
 ```json
 "snippets": {
   "signature": "Best regards,\nSoumya Swarup Sahoo",
@@ -115,7 +138,7 @@ If a name or term comes out wrong (e.g. *seem* instead of **SIEM**), fix it in t
 FlowType remembers the spelling and auto-corrects it from then on ("Learned: seem → SIEM"). Selecting any word and pressing `Ctrl + Alt + D` also adds it to your vocabulary, which helps recognition.
 
 ### 4. Choose your tone
-Right-click the purple mic → **Tone** and pick how you want to sound. Everything you dictate is written that way:
+Right-click the orange F → **Tone** and pick how you want to sound. Everything you dictate is written that way:
 
 | Tone | What you get | Example: *"hey I'm gonna send u the report asap, thanks"* |
 |---|---|---|
@@ -164,7 +187,11 @@ Tray menu → **Grammar**:
 Clear mistakes are fixed before typing (*"I has completed"* → *"I have completed"*). When there's more than one possible fix, a small popup suggests it instead of guessing.
 
 ### ⚙️ Settings
-Click the purple mic next to the clock (on Windows: the **^** arrow → click the mic) → **Settings…**. Tabs for hotkeys, speed, tone, grammar, mouse/foot pedal, snippets, your words, privacy (paused apps, history) and about.
+Click the orange F next to the clock (on Windows: the **^** arrow → click the mic) → **Open FlowType…**. Home shows seven days of local usage, the hold shortcut and three recent entries. Copy a full entry or search history. Words per minute counts final output words divided by total recorded minutes for timed entries, so snippet expansions can raise the figure.
+
+Choose **Auto** under **Dictation → Tone** to use **Styles**. Preview a sentence and choose Formal, Casual or Plain separately for personal chats, work chats (Slack, Teams, Google Chat, LinkedIn messaging), email, documents and other apps. Detection uses window titles. Code editors keep their own formatting.
+
+Use the sidebar to open Dictation, Styles, Shortcuts, Snippets, Dictionary, Privacy, About or your dictation history.
 
 ## 🛠️ For developers
 Python app (`platform_support.py` = everything that differs between Windows / macOS / Linux; `flowtype.py` = tray app, hotkeys, recording, overlay, command mode; `textproc.py` = clean-up, "send it", grammar, email layout, snippets, tone per app, AI calls).

@@ -3,11 +3,13 @@
 FlowType is a voice-typing app. This page explains exactly what leaves your computer.
 
 ## Stays on your computer
-- **Your voice.** Audio is recorded only while you hold the hotkey (or use hands-free mode) and is turned into text **locally** by the Whisper speech model. Audio is never uploaded or saved.
-- **Your history, settings, snippets and learned words.** Saved only on your computer (`history.jsonl`, `config.json`, in the FlowType folder or `%APPDATA%\FlowType`). You can delete them at any time and switch history off in the settings.
+- **Your voice.** Audio is recorded only during dictation, dictation pad or meeting recording and is turned into text **locally** by the Whisper speech model. Audio is never uploaded or saved.
+- **Your history, settings, snippets and learned words.** Saved only on your computer (`history.jsonl`, `config.json`, in the FlowType folder or `%APPDATA%\FlowType`, or `~/Library/Application Support/FlowType` for the Mac app). You can delete them at any time and switch history off in the settings.
 - **Meeting recordings and file transcripts.** The audio is transcribed on your computer and the notes are saved in `Documents\FlowType` (or next to the file you picked). The audio itself is not kept.
 - **Read aloud.** Uses your computer's own voice; the text isn't sent anywhere.
 - **Keyboard and mouse.** FlowType watches only its own shortcut keys (e.g. Ctrl+Alt) and, if you turn it on, one mouse button, to know when to listen. It does not record or store what you type.
+
+The desktop dictation pad keeps drafts in memory until closed. Copy draft places text on the system clipboard.
 
 ## Sent over the internet (only with these features, each can be switched off)
 | Feature | What is sent | To whom | How to turn it off |

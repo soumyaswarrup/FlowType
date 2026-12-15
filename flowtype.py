@@ -4,6 +4,11 @@ Hold the hotkey (default Ctrl+Alt), speak, release. Your speech is transcribed
 locally with Whisper, cleaned up, and typed into whatever app has focus.
 Ctrl+Shift+Space toggles hands-free mode (tap the hold hotkey or press it again to stop).
 """
+if __name__ == "__main__":
+    # Frozen helper processes must not launch the tray, hotkeys or a second model.
+    import multiprocessing
+    multiprocessing.freeze_support()
+
 import ctypes
 import datetime
 import json
@@ -27,7 +32,10 @@ FROZEN = getattr(sys, "frozen", False)  # True when running as the packaged Flow
 APP_DIR = os.path.dirname(sys.executable) if FROZEN else os.path.dirname(os.path.abspath(__file__))
 # The packaged app keeps settings in %APPDATA%\FlowType so each user has their own.
 DATA_DIR = os.path.join(os.environ.get("APPDATA", APP_DIR), "FlowType") if FROZEN else APP_DIR
+if FROZEN and sys.platform == "darwin":
+    DATA_DIR = os.path.expanduser("~/Library/Application Support/FlowType")
 os.makedirs(DATA_DIR, exist_ok=True)
+FIRST_RUN = not os.path.exists(os.path.join(DATA_DIR, "config.json"))
 INSTALL_DIR = os.path.join(os.environ.get("LOCALAPPDATA", APP_DIR), "Programs", "FlowType")
 CONFIG_PATH = os.path.join(DATA_DIR, "config.json")
 HISTORY_PATH = os.path.join(DATA_DIR, "history.jsonl")
@@ -120,7 +128,7 @@ def load_config():
             for k, v in user.items():
                 if k.startswith("_"):
                     continue
-                if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+                if k != "snippets" and isinstance(v, dict) and isinstance(cfg.get(k), dict):
                     cfg[k].update(v)
                 else:
                     cfg[k] = v
@@ -375,29 +383,35 @@ class App:
         with self.lock:
             if not self.recording:
                 return
+            source, command = self.rec_source, self.command
             self.recording = False
             stream, self.stream = self.stream, None
-        try:
-            stream.stop()
-            stream.close()
-        except Exception:
-            pass
+            try:
+                stream.stop()
+                stream.close()
+            except Exception:
+                log.warning("Could not close input stream", exc_info=True)
+            frames, self.frames = self.frames, []
+            cancelled = self.cancel_hold
         self.beep(660)
         self.set_icon(False)
-        frames, self.frames = self.frames, []
-        if not frames or self.cancel_hold:
+        audio = self.np.concatenate(frames).flatten() if frames else None
+        if (audio is None or cancelled or len(audio) / SAMPLE_RATE < self.cfg["min_seconds"]
+                or float(self.np.abs(audio).max()) < 0.004):
+            if isinstance(source, queue.Queue):
+                source.put("")
             self.ui.put(("hide", ""))
             return
-        audio = self.np.concatenate(frames).flatten()
-        if len(audio) / SAMPLE_RATE < self.cfg["min_seconds"] or float(self.np.abs(audio).max()) < 0.004:
-            self.ui.put(("hide", ""))
-            return
-        if self.rec_source == "meeting":
+        if source == "meeting":
             self.ui.put(("working", "Writing up your meeting notes"))
             self.jobs.put((audio, "", "meeting"))
             self.update_tray()
             return
-        mode = "command" if self.command else "dictate"
+        if isinstance(source, queue.Queue):
+            self.ui.put(("working", "Transcribing draft"))
+            self.jobs.put((audio, "", source))
+            return
+        mode = "command" if command else "dictate"
         self.ui.put(("working", "Understanding your command" if mode == "command" else "Transcribing"))
         self.jobs.put((audio, foreground_title(), mode))
 
@@ -425,6 +439,15 @@ class App:
                 if mode in ("meeting", "file"):
                     self.long_transcription(audio, mode)
                     continue
+                if isinstance(mode, queue.Queue):
+                    # Pad output goes to its own editor, never a foreground app or external service.
+                    result = ""
+                    try:
+                        result = self.transcribe_local(audio).strip()
+                    finally:
+                        mode.put(result)
+                    self.ui.put(("hide", ""))
+                    continue
                 raw = self.transcribe_local(audio)
                 if not raw.strip():
                     self.ui.put(("hide", ""))
@@ -432,13 +455,21 @@ class App:
                 if mode == "command":
                     self.run_command(raw, title)
                     continue
+                local = tp.local_dictation(raw) if self.cfg.get("voice_commands", True) else None
+                if local is not None:
+                    self.type_text(local, sending=True)
+                    self.last_typed = local
+                    self.save_history(raw, local, title, len(audio) / SAMPLE_RATE)
+                    self.ui.put(("hide", ""))
+                    continue
                 if tp.is_undo_command(raw):                   # "undo that"
                     self.wait_for_modifiers(("windows", "left windows", "alt", "shift", "ctrl", "cmd"))
                     self.kb.send(ps.MOD + "+z")
                     self.ui.put(("info", "Undone"))
                     continue
+                original = raw
                 raw, said_send = tp.split_send_command(raw)
-                tone = tp.choose_tone(self.tone_setting(), title)
+                tone = tp.choose_tone(self.tone_setting(), title, self.cfg.get("app_styles"))
                 kind = tone  # kept for the log line
                 email = self.cfg.get("email_format", True) and tp.is_email_window(title)
                 fixes, sugg = [], []
@@ -459,10 +490,7 @@ class App:
                             text, fixes, sugg = tp.grammar_fix(text, self.cfg)
                         except Exception as e:  # offline / LanguageTool busy -> type it as is
                             log.warning("Grammar check skipped: %s", e)
-                    if text and tone == "professional":
-                        text = tp.professional_style(text)
-                    elif text and tone == "casual" and not email:
-                        text = tp.casual_style(text)
+                    text = tp.style_text(text, tone)
                     if text and email:
                         text = tp.format_email(text)
                 log.info("Transcribed %.1fs audio in %.1fs (tone=%s, snippet=%s, fixes=%d, suggestions=%d)",
@@ -471,7 +499,7 @@ class App:
                 if text:
                     self.type_text(text, sending=press_enter or tone == "code")
                     self.last_typed = text
-                    self.save_history(raw, text, title, len(audio) / SAMPLE_RATE)
+                    self.save_history(original, text, title, len(audio) / SAMPLE_RATE)
                 if press_enter:
                     # Gmail / Outlook send with Ctrl+Enter; chats send with Enter
                     self.press_enter(ps.SEND_EMAIL if email else "enter")
@@ -687,6 +715,7 @@ class App:
                     "time": datetime.datetime.now().isoformat(timespec="seconds"),
                     "seconds": round(secs, 1), "app": title, "raw": raw, "text": text,
                 }, ensure_ascii=False) + "\n")
+            self.ui.put(("history_changed", None))
         except Exception as e:
             log.warning("History write failed: %s", e)
 
@@ -999,22 +1028,19 @@ class App:
     def open_settings(self, *_):
         self.ui.put(("settings", None))
 
+    def show_history(self):
+        import settings_window
+        settings_window.open_history(self.root, self, HISTORY_PATH)
+
     def show_settings(self):
         import settings_window
         settings_window.open_settings(self.root, self, save_settings, HISTORY_PATH,
-                                      os.path.join(APP_DIR, "PRIVACY.md"), APP_VERSION)
+                                      os.path.join(getattr(sys, "_MEIPASS", APP_DIR), "PRIVACY.md"), APP_VERSION)
 
     # ---- tray
     def _icon_image(self, recording):
-        from PIL import Image, ImageDraw
-        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        d = ImageDraw.Draw(img)
-        d.ellipse((2, 2, 62, 62), fill=(220, 38, 38) if recording else (79, 70, 229))
-        d.rounded_rectangle((25, 12, 39, 38), radius=7, fill="white")
-        d.arc((17, 20, 47, 46), start=0, end=180, fill="white", width=4)
-        d.line((32, 46, 32, 53), fill="white", width=4)
-        d.line((24, 53, 40, 53), fill="white", width=4)
-        return img
+        from branding import mark
+        return mark(64, recording)
 
     def set_icon(self, recording):
         if self.icon:
@@ -1083,7 +1109,7 @@ class App:
         self.cfg["tone"] = tone
         save_settings({"tone": tone})
         self.update_tray()
-        self.ui.put(("info", "Tone: " + tp.TONES[tone] + (" - casual in chats, code in editors, formal in email"
+        self.ui.put(("info", "Tone: " + tp.TONES[tone] + (" - follows your app styles"
                                                             if tone == "auto" else " everywhere")))
 
     def ask(self, prompt):
@@ -1137,7 +1163,8 @@ class App:
             M(lambda item: f"Update to FlowType {self.update_info[0]}" if self.update_info else "Up to date",
               self.install_update, visible=lambda item: bool(self.update_info)),
             pystray.Menu.SEPARATOR,
-            M("Settings…", self.open_settings, default=True),
+            M("Open FlowType…", self.open_settings, default=True),
+            M("Dictation pad…", lambda *_: self.ui.put(("pad", None))),
             M(lambda item: "Stop meeting notes" if self.recording and self.rec_source == "meeting" else "Start meeting notes",
               self.toggle_meeting),
             M("Transcribe an audio / video file…", self.transcribe_file),
@@ -1168,7 +1195,7 @@ class App:
               checked=lambda item: bool(self.cfg.get("auto_send"))),
             pystray.Menu.SEPARATOR,
             M("Open meeting notes folder", lambda *_: ps.open_path(self.meetings_dir())),
-            M("Open history", lambda *_: os.path.exists(HISTORY_PATH) and ps.open_path(HISTORY_PATH)),
+            M("Open history", lambda *_: self.ui.put(("history", None))),
             M("Open log", lambda *_: ps.open_path(LOG_PATH)),
             M("Restart FlowType", self.restart),
             pystray.Menu.SEPARATOR,
@@ -1221,19 +1248,15 @@ class App:
         self.kb.hook(self._on_key)
         self.start_tray()
         log.info("FlowType started")
+        if FIRST_RUN:
+            self.open_settings()
         overlay.tick()
         root.mainloop()
 
 
 def make_icon_file():
-    from PIL import Image, ImageDraw
-    img = Image.new("RGBA", (256, 256), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.ellipse((8, 8, 248, 248), fill=(79, 70, 229))
-    d.rounded_rectangle((100, 48, 156, 152), radius=28, fill="white")
-    d.arc((68, 80, 188, 184), start=0, end=180, fill="white", width=16)
-    d.line((128, 184, 128, 212), fill="white", width=16)
-    d.line((96, 212, 160, 212), fill="white", width=16)
+    from branding import mark
+    img = mark(256)
     img.save(os.path.join(APP_DIR, "flowtype.ico"), sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (256, 256)])
 
 
@@ -1291,7 +1314,7 @@ def self_install():
         "FlowType is installed and running.\n\n"
         "How to use: click where you want to type, HOLD Ctrl + Alt, speak, then let go.\n\n"
         "First time only: it downloads the speech model (about 500 MB), which takes a few minutes.\n\n"
-        "Settings (grammar check, email formatting): click the ^ arrow next to the clock and RIGHT-click the purple mic.\n"
+        "Settings (grammar check, email formatting): click the ^ arrow next to the clock and RIGHT-click the orange F.\n"
         "It also starts automatically when Windows starts.",
     )
     return True
@@ -1335,7 +1358,17 @@ def selftest(out_path):
 
 def main():
     if "--selftest" in sys.argv:
-        selftest(sys.argv[sys.argv.index("--selftest") + 1])
+        output = sys.argv[sys.argv.index("--selftest") + 1]
+        if FROZEN and ps.IS_MAC:
+            import faulthandler
+            with open(output + ".trace", "w") as trace:
+                faulthandler.dump_traceback_later(75, file=trace, exit=True)
+                try:
+                    selftest(output)
+                finally:
+                    faulthandler.cancel_dump_traceback_later()
+        else:
+            selftest(output)
         return
     if FROZEN and ps.IS_WIN and "--no-install" not in sys.argv and self_install():
         return
