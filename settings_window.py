@@ -58,11 +58,13 @@ def _home(parent, app, path):
     stats = ttk.Frame(parent)
     stats.pack(fill="x", pady=(0, 20))
     values = []
-    for i, title in enumerate(("Words", "Dictations", "Est. time saved")):
+    for i, title in enumerate(("Words", "Dictations", "Words / min", "Est. time saved")):
         stats.columnconfigure(i, weight=1, uniform="stats")
+        if i:
+            tk.Frame(stats, bg=LINE, width=1).grid(row=0, column=i, rowspan=2, sticky="nsw")
         value = ttk.Label(stats, font=(ps.UI_FONT, 17, "bold"))
-        value.grid(row=0, column=i, sticky="w")
-        ttk.Label(stats, text=title, style="Muted.TLabel").grid(row=1, column=i, sticky="w")
+        value.grid(row=0, column=i, sticky="w", padx=(12 if i else 0, 0))
+        ttk.Label(stats, text=title, style="Muted.TLabel").grid(row=1, column=i, sticky="w", padx=(12 if i else 0, 0))
         values.append(value)
 
     tint = "#eeeaff"
@@ -105,6 +107,7 @@ def _home(parent, app, path):
             ttk.Label(feed, text="Could not read local history.").pack(anchor="w")
             return
         for label, value in zip(values, (f"{data['words']:,}", str(data["sessions"]),
+                                         str(data["wpm"]) if data["wpm"] is not None else "—",
                                          f"{data['saved_min']:.0f} min")):
             label.configure(text=value)
         if not rows:
@@ -187,8 +190,9 @@ def _sidebar(w, app, path, version):
     _home(home, app, path)
     pages = [page(*item) for item in (
         ("Dictation", "Choose how FlowType listens, formats and inserts your words."),
+        ("Styles", "Preview local tone changes before grammar or email formatting."),
         ("Shortcuts", "Use + between keys. Restart FlowType to apply shortcut changes."),
-        ("Snippets", "Turn a short spoken phrase into a reusable reply."),
+        ("Snippets", "Create reusable replies. Apply edits, then choose Save changes."),
         ("Dictionary", "Teach FlowType your names, acronyms and preferred spellings."),
         ("Privacy", "Control where dictation pauses and what stays on this device."),
         ("About", "Your version, activity and speech engine status."))]
@@ -215,6 +219,152 @@ def _text(parent, value, height=10):
     sb.pack(side="right", fill="y")
     t.insert("1.0", value)
     return frame, lambda: t.get("1.0", "end").strip()
+
+
+def _styles(parent, cfg, tone):
+    import textproc as tp
+
+    choices = [("professional", "Formal"), ("casual", "Casual"), ("plain", "Plain")]
+    saved = cfg.get("app_styles") or {}
+    sample = tk.StringVar(parent, value="Hey I'm gonna send you the report.")
+    ttk.Label(parent, text="Try a sentence", font=(ps.UI_FONT, 11, "bold")).pack(anchor="w")
+    ttk.Entry(parent, textvariable=sample).pack(fill="x", pady=(6, 14))
+    rows = {}
+    for key, label in (("chat", "Personal chats"), ("work", "Work chats"), ("email", "Email"),
+                       ("doc", "Documents"), ("other", "Other apps")):
+        tk.Frame(parent, bg=LINE, height=1).pack(fill="x")
+        row = ttk.Frame(parent, padding=(0, 7))
+        row.pack(fill="x")
+        box, get = _combo(row, choices, saved.get(key, tp.STYLE_DEFAULTS[key]))
+        box.configure(width=12)
+        box.pack(side="right", padx=(10, 0))
+        ttk.Label(row, text=label, font=(ps.UI_FONT, 10, "bold")).pack(anchor="w")
+        preview = ttk.Label(row, style="Muted.TLabel", width=1)
+        preview.pack(fill="x")
+        rows[key] = (box, get, preview)
+
+    notice = ttk.Label(parent, style="Muted.TLabel", wraplength=475)
+    notice.pack(anchor="w", pady=10)
+
+    def render(*_):
+        for box, get, preview in rows.values():
+            preview.configure(text=tp.style_text(sample.get()[:240], get()))
+        notice.configure(text="Auto tone uses these styles. Code editors keep code formatting."
+                         if tone() == "auto" else "To use these styles, choose Auto under Dictation → Tone.")
+
+    for box, _, _ in rows.values():
+        box.bind("<<ComboboxSelected>>", render)
+    sample.trace_add("write", render)
+    parent.bind("<Map>", render)
+    return lambda: {key: get() for key, (_, get, _) in rows.items()}
+
+
+def _snippets(parent, saved):
+    import textproc as tp
+    from tkinter.scrolledtext import ScrolledText
+
+    items = dict(saved or {})
+    search = tk.StringVar(parent)
+    bar = ttk.Frame(parent)
+    bar.pack(fill="x")
+    ttk.Button(bar, text="+ New snippet", style="Primary.TButton",
+               command=lambda: edit(None)).pack(side="right", padx=(10, 0))
+    ttk.Label(bar, text="Search").pack(side="left", padx=(0, 8))
+    ttk.Entry(bar, textvariable=search).pack(fill="x", expand=True)
+    footer = ttk.Frame(parent)
+    footer.pack(side="bottom", fill="x")
+    listing = ttk.Frame(parent)
+    listing.pack(fill="both", expand=True, pady=12)
+    table = ttk.Treeview(listing, columns=("trigger", "body"), show="headings", selectmode="browse")
+    table.heading("trigger", text="Say “insert…”")
+    table.heading("body", text="Expansion")
+    table.column("trigger", width=155, stretch=False)
+    table.column("body", width=210)
+    scroll = ttk.Scrollbar(listing, command=table.yview)
+    scroll.pack(side="right", fill="y")
+    table.configure(yscrollcommand=scroll.set)
+    table.pack(fill="both", expand=True)
+    count = ttk.Label(footer, style="Muted.TLabel")
+    count.pack(side="left")
+    names = []
+
+    def refresh(*_):
+        query = search.get().strip().casefold()
+        table.delete(*table.get_children())
+        names[:] = [k for k in sorted(items, key=str.casefold)
+                    if query in k.casefold() or query in items[k].casefold()]
+        for i, key in enumerate(names):
+            table.insert("", "end", iid=str(i), values=(key, " ".join(items[key].split())))
+        count.configure(text=f"{len(names)} of {len(items)} snippets")
+        for btn in (remove, change):
+            btn.configure(state="normal" if names else "disabled")
+        if names:
+            table.selection_set("0")
+
+    def selected():
+        return names[int(table.selection()[0])] if table.selection() else None
+
+    def delete():
+        key = selected()
+        if key and messagebox.askyesno("Delete snippet", f'Remove “{key}”?', parent=parent):
+            del items[key]
+            refresh()
+
+    def edit(key):
+        dialog = tk.Toplevel(parent)
+        dialog.title("Edit snippet" if key else "New snippet")
+        dialog.transient(parent.winfo_toplevel())
+        dialog.grab_set()
+        panel = ttk.Frame(dialog, padding=22)
+        panel.pack(fill="both", expand=True)
+        ttk.Label(panel, text="Spoken name", font=(ps.UI_FONT, 11, "bold")).pack(anchor="w")
+        name = tk.StringVar(dialog, value=key or "")
+        entry = ttk.Entry(panel, textvariable=name)
+        entry.pack(fill="x", pady=6)
+        entry.focus_set()
+        hint = ttk.Label(panel, style="Muted.TLabel", wraplength=390)
+        hint.pack(anchor="w", pady=(0, 12))
+
+        def example(*_):
+            hint.configure(text="Say “insert " + (name.get().strip() or "my signature") + "”")
+
+        name.trace_add("write", example)
+        example()
+        ttk.Label(panel, text="Text to insert", font=(ps.UI_FONT, 11, "bold")).pack(anchor="w")
+        body = ScrolledText(panel, width=46, height=8, wrap="word", font=(ps.UI_FONT, 11),
+                            bg="#f7f6f2", fg=INK, padx=10, pady=10, relief="flat", undo=True)
+        body.pack(fill="both", expand=True, pady=10)
+        body.insert("1.0", items.get(key, ""))
+
+        def apply():
+            trigger = name.get().strip()
+            value = body.get("1.0", "end-1c")
+            if not tp._norm(trigger) or not value.strip():
+                messagebox.showerror("Snippet", "Enter a spoken name and some text.", parent=dialog)
+                return
+            if any(k != key and tp._norm(k) == tp._norm(trigger) for k in items):
+                messagebox.showerror("Snippet", "That spoken name is already in use.", parent=dialog)
+                return
+            items.pop(key, None)
+            items[trigger] = value
+            search.set("")
+            index = str(names.index(trigger))
+            table.selection_set(index)
+            table.see(index)
+            dialog.destroy()
+
+        ttk.Button(panel, text="Apply", style="Primary.TButton", command=apply).pack(side="right")
+        ttk.Button(panel, text="Cancel", command=dialog.destroy).pack(side="right", padx=8)
+        dialog.bind("<Escape>", lambda _: dialog.destroy())
+
+    change = ttk.Button(footer, text="Edit", command=lambda: edit(selected()))
+    change.pack(side="right")
+    remove = ttk.Button(footer, text="Delete", style="Danger.TButton", command=delete)
+    remove.pack(side="right", padx=8)
+    table.bind("<Double-1>", lambda e: edit(selected()) if table.identify_row(e.y) else None)
+    search.trace_add("write", refresh)
+    refresh()
+    return lambda: dict(items)
 
 
 def open_settings(root, app, save_settings, history_path, privacy_path, version):
@@ -245,7 +395,7 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     except Exception:
         pass
 
-    main, (g, shortcuts, s, wd, pv, ab) = _sidebar(w, app, history_path, version)
+    main, (g, styles, shortcuts, s, wd, pv, ab) = _sidebar(w, app, history_path, version)
     getters = {}
     row = 0
 
@@ -290,22 +440,8 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
         ttk.Checkbutton(checks, text=text, variable=var).grid(row=i, column=0, sticky="w", padx=(0, 18), pady=2)
         getters[key] = (lambda v=var: bool(v.get()))
 
-    # ---------------------------------------------------------- Snippets
-    ttk.Label(s, text='Say "insert <name>" to type the text. One per line:  name = text   (write \\n for a new line)',
-              wraplength=520).pack(anchor="w", pady=(0, 6))
-    snip_lines = "\n".join(f"{k} = {v.replace(chr(10), chr(92) + 'n')}" for k, v in (cfg.get("snippets") or {}).items())
-    f, get_snips = _text(s, snip_lines, 14)
-    f.pack(fill="both", expand=True)
-
-    def parse_snips():
-        out = {}
-        for line in get_snips().splitlines():
-            if "=" in line:
-                k, v = line.split("=", 1)
-                if k.strip():
-                    out[k.strip().lower()] = v.strip().replace("\\n", "\n")
-        return out
-    getters["snippets"] = parse_snips
+    getters["app_styles"] = _styles(styles, cfg, getters["tone"])
+    getters["snippets"] = _snippets(s, cfg.get("snippets"))
 
     # ---------------------------------------------------------- Words
     ttk.Label(wd, text="Names and terms FlowType should know (one per line):").pack(anchor="w")
@@ -366,6 +502,7 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     # ---------------------------------------------------------- buttons
     bar = ttk.Frame(main, padding=(28, 12, 28, 20))
     main.footer = bar
+    ttk.Label(bar, text="Changes apply across all sections", style="Muted.TLabel").pack(side="left")
 
     def close():
         _open["w"] = None

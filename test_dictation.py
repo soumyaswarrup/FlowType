@@ -104,7 +104,7 @@ class DictationTests(unittest.TestCase):
         rail, main = window.winfo_children()
         stack = main.winfo_children()[0]
         buttons = [b for b in rail.winfo_children() if isinstance(b, tk.Button)]
-        self.assertEqual(len(buttons), 8)
+        self.assertEqual(len(buttons), 9)
         from tkinter import ttk
 
         def copies(widget):
@@ -125,3 +125,63 @@ class DictationTests(unittest.TestCase):
             pages = [f for f in stack.winfo_children() if f.winfo_ismapped()]
             self.assertEqual(len(pages), 1)
             self.assertEqual(pages[0].winfo_children()[0]["text"], button["text"])
+
+    def test_app_styles(self):
+        styles = {"work": "professional", "chat": "plain", "doc": "casual", "email": "plain"}
+        for title, expected in [("Slack", "professional"), ("Microsoft Teams", "professional"),
+                                ("WhatsApp", "plain"), ("Notion", "casual"), ("Gmail", "plain"),
+                                ("Visual Studio Code", "code")]:
+            self.assertEqual(tp.choose_tone("auto", title, styles), expected)
+        self.assertEqual(tp.choose_tone("casual", "Slack", styles), "casual")
+        self.assertEqual(tp.choose_tone("auto", "Slack"), "casual")
+        self.assertEqual(tp.style_text("I'm gonna go", "professional"), "I am going to go.")
+        self.assertEqual(tp.style_text("See you.", "casual"), "See you")
+
+    def test_snippets_persist_without_resurrecting_defaults(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as tmp, patch.object(flowtype, "CONFIG_PATH", Path(tmp)/"config.json"):
+            for snippets in ({"reply": "First line\nSecond line = 2"}, {}):
+                flowtype.save_settings({"snippets": snippets})
+                self.assertEqual(flowtype.load_config()["snippets"], snippets)
+
+    def test_output_speed(self):
+        import json
+        from datetime import datetime
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp)/"history.jsonl"
+            self.assertIsNone(tp.compute_stats(path)["wpm"])
+            path.write_text("".join(json.dumps(dict(time=datetime.now().isoformat(), text=text, seconds=secs))
+                                    + "\n" for text, secs in [("one two", 1), ("three", 2), ("untimed", 0)]))
+            self.assertEqual(tp.compute_stats(path)["wpm"], 60)
+
+    @unittest.skipUnless(os.environ.get("DISPLAY"), "needs a display")
+    def test_snippet_editor(self):
+        import tkinter as tk
+        from tkinter import ttk
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        settings_window._theme(root)
+        get = settings_window._snippets(root, {})
+        root.update()
+
+        def widgets(parent):
+            for child in parent.winfo_children():
+                yield child
+                yield from widgets(child)
+
+        def press(label):
+            next(w for w in widgets(root) if isinstance(w, ttk.Button) and w["text"] == label).invoke()
+            root.update()
+
+        press("+ New snippet")
+        dialog = next(w for w in widgets(root) if isinstance(w, tk.Toplevel))
+        next(w for w in widgets(dialog) if isinstance(w, ttk.Entry)).insert(0, "reply")
+        next(w for w in widgets(dialog) if isinstance(w, tk.Text)).insert("1.0", "Hi\nWelcome")
+        press("Apply")
+        self.assertEqual(get(), {"reply": "Hi\nWelcome"})
+        search = next(w for w in widgets(root) if isinstance(w, ttk.Entry))
+        table = next(w for w in widgets(root) if isinstance(w, ttk.Treeview))
+        search.insert(0, "welcome")
+        self.assertEqual(len(table.get_children()), 1)
+        search.insert("end", "abc")
+        self.assertFalse(table.get_children())

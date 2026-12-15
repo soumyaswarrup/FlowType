@@ -120,7 +120,7 @@ def load_config():
             for k, v in user.items():
                 if k.startswith("_"):
                     continue
-                if isinstance(v, dict) and isinstance(cfg.get(k), dict):
+                if k != "snippets" and isinstance(v, dict) and isinstance(cfg.get(k), dict):
                     cfg[k].update(v)
                 else:
                     cfg[k] = v
@@ -446,7 +446,7 @@ class App:
                     continue
                 original = raw
                 raw, said_send = tp.split_send_command(raw)
-                tone = tp.choose_tone(self.tone_setting(), title)
+                tone = tp.choose_tone(self.tone_setting(), title, self.cfg.get("app_styles"))
                 kind = tone  # kept for the log line
                 email = self.cfg.get("email_format", True) and tp.is_email_window(title)
                 fixes, sugg = [], []
@@ -467,10 +467,7 @@ class App:
                             text, fixes, sugg = tp.grammar_fix(text, self.cfg)
                         except Exception as e:  # offline / LanguageTool busy -> type it as is
                             log.warning("Grammar check skipped: %s", e)
-                    if text and tone == "professional":
-                        text = tp.professional_style(text)
-                    elif text and tone == "casual" and not email:
-                        text = tp.casual_style(text)
+                    text = tp.style_text(text, tone)
                     if text and email:
                         text = tp.format_email(text)
                 log.info("Transcribed %.1fs audio in %.1fs (tone=%s, snippet=%s, fixes=%d, suggestions=%d)",
@@ -1096,7 +1093,7 @@ class App:
         self.cfg["tone"] = tone
         save_settings({"tone": tone})
         self.update_tray()
-        self.ui.put(("info", "Tone: " + tp.TONES[tone] + (" - casual in chats, code in editors, formal in email"
+        self.ui.put(("info", "Tone: " + tp.TONES[tone] + (" - follows your app styles"
                                                             if tone == "auto" else " everywhere")))
 
     def ask(self, prompt):

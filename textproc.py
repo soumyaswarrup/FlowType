@@ -555,12 +555,30 @@ def casual_style(text):
     return chat_style(_swap(text.strip(), _CASUAL_WORDS))
 
 
-def choose_tone(setting, title):
-    """The tone to write in: the one you picked, or (Auto) one that matches the app."""
+STYLE_DEFAULTS = {"chat": "casual", "work": "casual", "email": "professional",
+                  "doc": "professional", "other": "plain", "code": "code"}
+
+
+def choose_tone(setting, title, styles=None):
+    """Global overrides take priority over the local app profile."""
     if setting and setting != "auto":
         return setting
     kind = app_kind(title)
-    return {"chat": "casual", "code": "code", "email": "professional", "doc": "professional"}.get(kind, "plain")
+    if kind == "chat" and any(key in title.casefold() for key in
+                              ("slack", "microsoft teams", "| teams", "google chat", "linkedin messaging")):
+        kind = "work"
+    selected = (styles or {}).get(kind)
+    if kind != "code" and selected in ("casual", "professional", "plain"):
+        return selected
+    return STYLE_DEFAULTS[kind]
+
+
+def style_text(text, tone):
+    if text and tone == "professional":
+        return professional_style(text)
+    if text and tone == "casual":
+        return casual_style(text)
+    return text
 
 
 # ---------------------------------------------------------------- spoken punctuation (opt-in)
@@ -605,7 +623,8 @@ def compute_stats(history_path, days=7):
     """Words dictated in the last `days` days and rough typing time saved
     (typing ~40 words/min vs speaking ~140 words/min)."""
     import datetime as _dt
-    words = sessions = 0
+    words = sessions = timed_words = 0
+    seconds = 0.0
     since = _dt.datetime.now() - _dt.timedelta(days=days)
     try:
         with open(history_path, "r", encoding="utf-8") as f:
@@ -614,14 +633,19 @@ def compute_stats(history_path, days=7):
                     d = json.loads(line)
                     if _dt.datetime.fromisoformat(d["time"]) < since:
                         continue
-                    words += len(re.findall(r"\w+", d.get("text", "")))
+                    count = len(re.findall(r"\w+", d.get("text", "")))
+                    words += count
+                    duration = d.get("seconds")
+                    if isinstance(duration, (float, int)) and duration > 0:
+                        seconds += duration
+                        timed_words += count
                     sessions += 1
                 except Exception:
                     continue
     except FileNotFoundError:
         pass
     saved_min = words / 40.0 - words / 140.0
-    return {"words": words, "sessions": sessions, "saved_min": max(0.0, saved_min)}
+    return {"words": words, "sessions": sessions, "wpm": round(60 * timed_words / seconds) if seconds else None, "saved_min": max(0.0, saved_min)}
 
 
 def stats_line(st):

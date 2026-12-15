@@ -114,7 +114,7 @@ Command mode needs an AI. Pick one in the tray menu → **Command mode AI**:
 With Groq or Claude, the selected text and your instruction are sent to that service.
 
 ### 2. Voice snippets
-Say **"insert my signature"** (or "paste my email address", etc.) and saved text is pasted. Edit them in **Settings → Snippets** (one per line: `name = text`, `\n` for a new line), or in `config.json`:
+Say **"insert my signature"** (or "paste my email address", etc.) and saved text is pasted. Open **Snippets → New snippet**, enter the spoken name and a multiline reply, then click **Apply → Save changes**. Search by name or content to edit an existing reply. You can also edit `config.json`:
 ```json
 "snippets": {
   "signature": "Best regards,\nSoumya Swarup Sahoo",
@@ -177,7 +177,11 @@ Tray menu → **Grammar**:
 Clear mistakes are fixed before typing (*"I has completed"* → *"I have completed"*). When there's more than one possible fix, a small popup suggests it instead of guessing.
 
 ### ⚙️ Settings
-Click the purple mic next to the clock (on Windows: the **^** arrow → click the mic) → **Open FlowType…**. Home shows seven days of local usage, the hold shortcut and three recent entries. Copy a full entry or search history. Use the sidebar to open Dictation, Shortcuts, Snippets, Dictionary, Privacy, About or your dictation history.
+Click the purple mic next to the clock (on Windows: the **^** arrow → click the mic) → **Open FlowType…**. Home shows seven days of local usage, the hold shortcut and three recent entries. Copy a full entry or search history. Words per minute counts final output words divided by total recorded minutes for timed entries, so snippet expansions can raise the figure.
+
+Choose **Auto** under **Dictation → Tone** to use **Styles**. Preview a sentence and choose Formal, Casual or Plain separately for personal chats, work chats (Slack, Teams, Google Chat, LinkedIn messaging), email, documents and other apps. Detection uses window titles. Code editors keep their own formatting.
+
+Use the sidebar to open Dictation, Styles, Shortcuts, Snippets, Dictionary, Privacy, About or your dictation history.
 
 ## 🛠️ For developers
 Python app (`platform_support.py` = everything that differs between Windows / macOS / Linux; `flowtype.py` = tray app, hotkeys, recording, overlay, command mode; `textproc.py` = clean-up, "send it", grammar, email layout, snippets, tone per app, AI calls).
