@@ -5,7 +5,7 @@ for(let i=0;i<44;i++){
  const p=document.createElementNS('http://www.w3.org/2000/svg','path')
  p.setAttribute('d', 'M0 80 C160 '+(80+i)+' 176 '+(-135+i*7)+' 297 '+(76+i*.5)+' S450 '+(i*6-95)+' 540 '+(i*4))
  p.setAttribute('fill','none')
- p.setAttribute('stroke','hsla('+(260+i*2)+',60%,48%,.52)')
+ p.setAttribute('stroke','hsla('+(155+i*1.25)+',85%,70%,.48)')
  p.style.animationDelay=(-i*.035)+'s'
  $('wave').append(p)
 }
@@ -23,6 +23,7 @@ function persist(key,data){
  try{localStorage.setItem('flowtype-'+key,JSON.stringify(data))}
  catch{notify('Storage unavailable. Copy your text instead.');return false}
  if(key==='history')notes=data
+ else if(key==='rules')rules=data
  else snippets=data
  render()
  return true
@@ -49,12 +50,14 @@ function setText(t){
 draft.oninput=()=>setText(draft.value)
 style.onchange=()=>{
  let t=original
- if(style.value==='Formal'&&t.trim()){
+ if(['Formal','Email','Document'].includes(style.value)&&t.trim()){
   t=t.trim().replace(/\bgonna\b/gi,'going to').replace(/\bpls\b/gi,'please').replace(/\basap\b/gi,'as soon as possible')
   t=t[0].toUpperCase()+t.slice(1)
   if(!/[.!?।]$/.test(t))t+='.'
  }
- if(style.value==='Casual')t=t.replace(/\bI am\b/g,"I'm").replace(/\bcannot\b/gi,"can't").replace(/\.$/,'')
+ if(['Casual','Chat'].includes(style.value))t=t.replace(/\bI am\b/g,"I'm").replace(/\bcannot\b/gi,"can't").replace(/\.$/,'')
+ if(style.value==='Email')t=t.replace(/^((?:Hi|Hello|Dear) [^,\n]+,)\s*/i,'$1\n\n').replace(/\s+(Regards|Best regards|Thanks),\s*/i,'\n\n$1,\n')
+ if(style.value==='Document')t=t.replace(/\s+new paragraph\s+/gi,'\n\n').replace(/\s+next item\s+/gi,'\n• ')
  draft.value=t
  count()
 }
@@ -94,6 +97,7 @@ function list(id,items,isSnippet=false){
  }
 }
 function render(){
+ activity();renderRules()
  list('recent',notes.slice(0,3))
  list('historyList',notes.filter(n=>n.text.toLowerCase().includes($('search').value.toLowerCase())))
  list('snips',snippets,true)
@@ -106,13 +110,139 @@ $('form').onsubmit=e=>{
  if(snippets.some(s=>s.name===name)&&!confirm('Replace this snippet?'))return
  if(persist('snippets',[{name,text},...snippets.filter(s=>s.name!==name)]))e.target.reset()
 }
+let rules=load('rules')
+function theme(dark){
+ document.documentElement.classList.toggle('dark',dark)
+ $('theme').textContent=dark?'☀':'☾'
+ try{localStorage.setItem('flowtype-dark',JSON.stringify(dark))}catch{}
+}
+theme(load('dark')===true)
+$('theme').onclick=()=>theme(!document.documentElement.classList.contains('dark'))
+$('example').onclick=()=>{if(!recognition){setText(draft.value+'\n\n');draft.focus()}}
+$('custom').onclick=()=>{$('kind').value='Command';show(3)}
+$('shortcut').onclick=()=>{show(2);$('name').value='signature';$('body').focus()}
+lang.onchange=()=>{$('beta').hidden=lang.value!=='mix'}
+$('rules').onsubmit=e=>{
+ e.preventDefault()
+ const key=$('heard').value.trim().toLowerCase(),value=$('written').value,kind=$('kind').value
+ if(!key||!value.trim())return notify('Enter a phrase and text.')
+ if(rules.some(x=>x.key===key)&&!confirm('Replace this rule?'))return
+ if(persist('rules',[{key,value,kind},...rules.filter(x=>x.key!==key)]))e.target.reset()
+}
+function renderRules(){
+ const root=$('savedRules')
+ root.replaceChildren()
+ for(const rule of rules){
+  const row=element(root,'article','','card pad')
+  const top=element(row,'div','','row')
+  element(top,'strong',rule.kind+' · '+rule.key)
+  element(top,'button','Delete','danger').onclick=()=>{
+   if(confirm('Remove this rule?'))persist('rules',rules.filter(x=>x!==rule))
+  }
+  element(row,'div',rule.value,'entry')
+ }
+}
+// Lightweight Devanagari transliteration for mixed Hindi/English dictation.
+function romanize(text){
+ const common={'मैं':'main','हूँ':'hoon','हूं':'hoon','नहीं':'nahi','है':'hai','हैं':'hain','में':'mein','और':'aur','क्या':'kya','अच्छा':'accha','ठीक':'theek','क्यों':'kyun','करना':'karna','करते':'karte','मेरा':'mera','मुझे':'mujhe','आज':'aaj','आप':'aap','भाई':'bhai','चाहिए':'chahiye','लेकिन':'lekin','मीटिंग':'meeting','ऑफिस':'office','कॉल':'call','मैसेज':'message','प्लीज':'please','ईमेल':'email','रिपोर्ट':'report','सेंड':'send'}
+ const map=(letters,sounds)=>Object.fromEntries([...letters].map((l,i)=>[l,sounds.split(' ')[i]]))
+ const consonants=map('कखगघङचछजझञटठडढणतथदधनपफबभमयरलवशषसह','k kh g gh ng ch chh j jh ny t th d dh n t th d dh n p ph b bh m y r l v sh sh s h')
+ const vowels=map('अआइईउऊएऐओऔऋऑािीुूेैोौृॉंँः','a aa i ee u oo e ai o au ri o aa i ee u oo e ai o au ri o n n h')
+ return text.replace(/[ऀ-ॣ]+/gu,word=>{
+  if(common[word])return common[word]
+  let out=''
+  for(let i=0;i<word.length;i++){
+   const c=word[i],next=word[i+1]
+   if(consonants[c])out+=consonants[c]+(consonants[next]?'a':'')
+   else if(c!=='्'&&c!=='़')out+=vowels[c]??c
+  }
+  return out
+ }).replace(/।/g,'.')
+}
 function expand(t){
- const key=t.trim().match(/^insert\s+(.+?)[.!?]*$/i)?.[1]?.toLowerCase()
- return snippets.find(s=>s.name===key)?.text||t
+ const phrase=t.trim().replace(/[.!?।]+$/,'').toLowerCase()
+ const command=rules.find(x=>x.kind==='Command'&&x.key===phrase)
+ if(command)return command.value
+ if(phrase==='new paragraph')return '\n\n'
+ if(phrase==='new line')return '\n'
+ const snippet=phrase.startsWith('insert ')&&snippets.find(s=>s.name===phrase.slice(7))
+ if(snippet)return snippet.text
+ const fixes=rules.filter(x=>x.kind==='Correction').sort((a,b)=>b.key.length-a.key.length)
+ if(!fixes.length)return t
+ const keys=fixes.map(x=>x.key.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))
+ const pattern=new RegExp('(^|[^\\p{L}\\p{M}\\p{N}])('+keys.join('|')+')(?![\\p{L}\\p{M}\\p{N}])','giu')
+ return t.replace(pattern,(_,prefix,word)=>prefix+(fixes.find(x=>x.key===word.toLowerCase())?.value??word))
+}
+function activity(){
+ const chart=$('chart'),days=Number($('range').value)
+ const series=Array.from({length:days},(_,i)=>{
+  const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-days+i+1)
+  return {d,words:0}
+ })
+ let words=0,total=0
+ for(const n of notes){
+  if(n.time<series[0].d||n.time>Date.now())continue
+  const day=series.findLast(x=>n.time>=x.d)
+  if(!day)continue
+  const amount=n.text.match(/\S+/gu)?.length||0
+  words+=amount;total++;day.words+=amount
+ }
+ $('total').textContent=total;$('words').textContent=words.toLocaleString()
+ chart.replaceChildren()
+ const max=Math.max(1,...series.map(x=>x.words))
+ const label=d=>d.toLocaleDateString(undefined,{month:'short',day:'numeric'})
+ $('since').textContent=label(series[0].d)
+ $('detail').textContent=total?'Select a day for details.':'Save a transcript to start tracking.'
+ for(const day of series){
+  const b=element(chart,'button','')
+  b.title=label(day.d)+' · '+day.words+' words'
+  b.setAttribute('aria-label',b.title)
+  b.onclick=()=>{$('detail').textContent=b.title}
+  element(b,'i','').style.height=(day.words?Math.max(5,100*day.words/max):0)+'%'
+ }
+}
+$('range').onchange=activity
+let audio,stream,frame,clock
+function stopMeter(){
+ clearInterval(clock);cancelAnimationFrame(frame)
+ stream?.getTracks().forEach(t=>t.stop());stream=null
+ audio?.close().catch(()=>{});audio=null
+ $('meter').hidden=true
+}
+async function meter(session){
+ const start=Date.now()
+ $('timer').textContent='00:00'
+ clock=setInterval(()=>{
+  const secs=Math.floor((Date.now()-start)/1000)
+  $('timer').textContent=[Math.floor(secs/60),secs%60].map(n=>String(n).padStart(2,'0')).join(':')
+ },500)
+ try{
+  if(!window.AudioContext||!navigator.mediaDevices)return
+  const input=await navigator.mediaDevices.getUserMedia({audio:true})
+  if(recognition!==session){input.getTracks().forEach(t=>t.stop());return}
+  stream=input
+  audio=new AudioContext()
+  const analyzer=audio.createAnalyser()
+  analyzer.fftSize=256
+  audio.createMediaStreamSource(input).connect(analyzer)
+  const bins=new Uint8Array(analyzer.frequencyBinCount)
+  const canvas=$('meter'),ctx=canvas.getContext('2d')
+  canvas.hidden=false
+  function draw(){
+   analyzer.getByteFrequencyData(bins)
+   ctx.clearRect(0,0,640,100);ctx.fillStyle='#89ffdb'
+   for(let i=0;i<30;i++){
+    const h=2+bins[i]*.35
+    for(const x of [200-i*6,440+i*6])ctx.fillRect(x,50-h/2,3,h)
+   }
+   frame=requestAnimationFrame(draw)
+  }
+  draw()
+ }catch{stream?.getTracks().forEach(t=>t.stop());audio?.close().catch(()=>{});audio=null}
 }
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition
-function status(t){$('state').textContent=t}
-if(!Speech){mic.disabled=true;status('Voice unavailable here. Try Chrome or type below.')}
+function sayStatus(t){$('state').textContent=t}
+if(!Speech){mic.disabled=true;sayStatus('Voice unavailable here. Try Chrome or type below.')}
 function active(on){
  draft.readOnly=style.disabled=lang.disabled=on
  $('action').textContent=on?'Stop dictation':'Start dictation'
@@ -121,23 +251,28 @@ function active(on){
  count()
 }
 mic.onclick=()=>{
- if(recognition){recognition.stop();status('Finishing…');return}
+ if(recognition){stopMeter();recognition.stop();sayStatus('Finishing…');return}
  const r=recognition=new Speech()
  const base=draft.value
- r.lang=lang.value;r.continuous=true;r.interimResults=true
+ r.lang=lang.value==='mix'?'hi-IN':lang.value;r.continuous=true;r.interimResults=true
  let error=false
- r.onstart=()=>status('Listening…')
+ r.onstart=()=>{sayStatus('Listening…');meter(r)}
  r.onresult=e=>{
-  const parts=Array.from(e.results,res=>res.isFinal?expand(res[0].transcript.trim()):res[0].transcript.trim())
-  setText([base,...parts].filter(Boolean).join(' '))
+  const parts=Array.from(e.results,res=>{
+   let t=res[0].transcript.trim()
+   if(lang.value==='mix')t=romanize(t)
+   return res.isFinal?expand(t):t
+  })
+  setText(parts.reduce((out,t)=>out+(out&&t&&!/\s$/.test(out)&&!/^\s/.test(t)?' ':'')+t,base))
   draft.scrollTop=draft.scrollHeight
  }
  r.onerror=e=>{
   error=true
-  status(e.error==='not-allowed'?'Allow microphone access in your browser.':e.error==='no-speech'?'No speech detected. Try again.':'Voice input failed. Try again or type below.')
+  sayStatus(e.error==='not-allowed'?'Allow microphone access in your browser.':e.error==='no-speech'?'No speech detected. Try again.':'Voice input failed. Try again or type below.')
  }
- r.onend=()=>{recognition=null;active(false);if(!error)status('Stopped. Review your transcript below.')}
- active(true);status('Starting microphone…')
+ r.onend=()=>{stopMeter();recognition=null;active(false);if(!error)sayStatus('Stopped. Review your transcript below.')}
+ active(true);sayStatus('Starting microphone…')
  try{r.start()}catch{r.onerror({});r.onend()}
 }
+window.addEventListener('pagehide',()=>{stopMeter();recognition?.abort()})
 render();count()
