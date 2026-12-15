@@ -4,6 +4,11 @@ Hold the hotkey (default Ctrl+Alt), speak, release. Your speech is transcribed
 locally with Whisper, cleaned up, and typed into whatever app has focus.
 Ctrl+Shift+Space toggles hands-free mode (tap the hold hotkey or press it again to stop).
 """
+if __name__ == "__main__":
+    # Frozen helper processes must not launch the tray, hotkeys or a second model.
+    import multiprocessing
+    multiprocessing.freeze_support()
+
 import ctypes
 import datetime
 import json
@@ -1353,7 +1358,17 @@ def selftest(out_path):
 
 def main():
     if "--selftest" in sys.argv:
-        selftest(sys.argv[sys.argv.index("--selftest") + 1])
+        output = sys.argv[sys.argv.index("--selftest") + 1]
+        if FROZEN and ps.IS_MAC:
+            import faulthandler
+            with open(output + ".trace", "w") as trace:
+                faulthandler.dump_traceback_later(75, file=trace, exit=True)
+                try:
+                    selftest(output)
+                finally:
+                    faulthandler.cancel_dump_traceback_later()
+        else:
+            selftest(output)
         return
     if FROZEN and ps.IS_WIN and "--no-install" not in sys.argv and self_install():
         return

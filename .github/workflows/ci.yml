@@ -92,7 +92,16 @@ jobs:
         run: |
           mkdir -p "$HOME/Library/Application Support/FlowType"
           echo '{"model":"tiny.en"}' > "$HOME/Library/Application Support/FlowType/config.json"
-          dist/FlowType.app/Contents/MacOS/FlowType --selftest "$PWD/selftest.txt"
+          python - <<'PYTEST'
+          import subprocess
+          from pathlib import Path
+          try:
+              subprocess.run(["dist/FlowType.app/Contents/MacOS/FlowType", "--selftest", str(Path("selftest.txt").absolute())],
+                             timeout=100, check=True)
+          finally:
+              for p in Path.cwd().glob("selftest.txt*"):
+                  print(p.read_text())
+          PYTEST
           cat selftest.txt
           grep -q 'SELFTEST OK' selftest.txt
       - uses: actions/upload-artifact@v4
