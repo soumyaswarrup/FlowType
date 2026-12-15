@@ -33,6 +33,10 @@ jobs:
         if: runner.os != 'Linux'
         shell: bash
         run: python flowtype.py --selftest selftest.txt; cat selftest.txt; grep -q "SELFTEST OK" selftest.txt
+      - name: Dictation and history tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a python -m unittest -v; else python -m unittest -v; fi
       - name: Text processing checks
         shell: bash
         run: |

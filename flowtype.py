@@ -432,11 +432,19 @@ class App:
                 if mode == "command":
                     self.run_command(raw, title)
                     continue
+                local = tp.local_dictation(raw) if self.cfg.get("voice_commands", True) else None
+                if local is not None:
+                    self.type_text(local, sending=True)
+                    self.last_typed = local
+                    self.save_history(raw, local, title, len(audio) / SAMPLE_RATE)
+                    self.ui.put(("hide", ""))
+                    continue
                 if tp.is_undo_command(raw):                   # "undo that"
                     self.wait_for_modifiers(("windows", "left windows", "alt", "shift", "ctrl", "cmd"))
                     self.kb.send(ps.MOD + "+z")
                     self.ui.put(("info", "Undone"))
                     continue
+                original = raw
                 raw, said_send = tp.split_send_command(raw)
                 tone = tp.choose_tone(self.tone_setting(), title)
                 kind = tone  # kept for the log line
@@ -471,7 +479,7 @@ class App:
                 if text:
                     self.type_text(text, sending=press_enter or tone == "code")
                     self.last_typed = text
-                    self.save_history(raw, text, title, len(audio) / SAMPLE_RATE)
+                    self.save_history(original, text, title, len(audio) / SAMPLE_RATE)
                 if press_enter:
                     # Gmail / Outlook send with Ctrl+Enter; chats send with Enter
                     self.press_enter(ps.SEND_EMAIL if email else "enter")
@@ -999,6 +1007,10 @@ class App:
     def open_settings(self, *_):
         self.ui.put(("settings", None))
 
+    def show_history(self):
+        import settings_window
+        settings_window.open_history(self.root, self, HISTORY_PATH)
+
     def show_settings(self):
         import settings_window
         settings_window.open_settings(self.root, self, save_settings, HISTORY_PATH,
@@ -1168,7 +1180,7 @@ class App:
               checked=lambda item: bool(self.cfg.get("auto_send"))),
             pystray.Menu.SEPARATOR,
             M("Open meeting notes folder", lambda *_: ps.open_path(self.meetings_dir())),
-            M("Open history", lambda *_: os.path.exists(HISTORY_PATH) and ps.open_path(HISTORY_PATH)),
+            M("Open history", lambda *_: self.ui.put(("history", None))),
             M("Open log", lambda *_: ps.open_path(LOG_PATH)),
             M("Restart FlowType", self.restart),
             pystray.Menu.SEPARATOR,

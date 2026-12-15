@@ -5,6 +5,19 @@ Speech recognition runs **offline on your PC** (OpenAI Whisper via faster-whispe
 
 ![FlowType on-screen indicator](screenshot.png)
 
+## Try these offline commands
+
+| Say | Result |
+| --- | --- |
+| Literal text send it | Types “send it” without pressing Enter |
+| Checklist call Rahul next item book tickets | Two Markdown checkboxes |
+| Bullet list pricing next item timeline | Two bullet points |
+| Numbered list draft next item review | Two numbered lines |
+
+Start with the command and say **next item** between entries. These commands use the local transcript directly, skip AI and grammar services, and suppress auto-send. They require voice commands to be enabled. Literal mode preserves punctuation supplied by the speech model.
+
+Choose **Open history** from the tray to search the latest 500 saved entries by app or text. Select a result, switch between original and final wording, then choose **Copy text**. Refresh to include new dictations. Older entries may already contain punctuation edits. The display limit does not delete older records. Manage storage in **Settings → Privacy**.
+
 ## ⬇️ Install — pick one
 
 ### Windows (recommended): the installer

@@ -302,12 +302,15 @@ class Overlay:
                     finally:
                         w.destroy()
                     continue
-                if state == "settings":
+                if state in ("settings", "history"):
                     try:
-                        self.app.show_settings()
+                        if state == "history":
+                            self.app.show_history()
+                        else:
+                            self.app.show_settings()
                     except Exception as e:
                         import logging
-                        logging.getLogger("FlowType").error("Settings window failed: %s", e, exc_info=True)
+                        logging.getLogger("FlowType").error("Tray window failed: %s", e, exc_info=True)
                     continue
                 if state == "pick_file":
                     from tkinter import filedialog

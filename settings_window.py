@@ -169,6 +169,9 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
                 os.remove(history_path)
             except FileNotFoundError:
                 pass
+            history = _open.get("history")
+            if history and history.winfo_exists():
+                history.destroy()
             app.ui.put(("info", "History deleted"))
     ttk.Button(btns, text="Delete history", command=clear_history).pack(side="left")
     ttk.Button(btns, text="Privacy policy", command=lambda: ps.open_path(privacy_path)
@@ -226,3 +229,104 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     ttk.Button(bar, text="Cancel", command=close).pack(side="right", padx=8)
     w.protocol("WM_DELETE_WINDOW", close)
     w.bind("<Escape>", lambda e: close())
+
+
+def recent_history(path, limit=500):
+    """Read recent valid records, including history from older versions."""
+    import json
+    from collections import deque
+    rows = deque(maxlen=limit)
+    try:
+        with open(path, encoding="utf-8", errors="replace") as stream:
+            for line in stream:
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict) and isinstance(row.get("text"), str) and row["text"]:
+                    rows.append({key: str(row.get(key) or "") for key in ("time", "app", "raw", "text")})
+    except FileNotFoundError:
+        pass
+    return list(reversed(rows))
+
+
+def open_history(root, app, path):
+    from tkinter.scrolledtext import ScrolledText
+    old = _open.get("history")
+    if old and old.winfo_exists():
+        old.destroy()
+    w = _open["history"] = tk.Toplevel(root)
+    w.title("FlowType · Dictation history")
+    w.geometry("760x570")
+    w.minsize(520, 400)
+    w.bind("<Escape>", lambda _: w.destroy())
+    body = ttk.Frame(w, padding=16)
+    body.pack(fill="both", expand=True)
+    ttk.Label(body, text="Dictation history", font=(ps.UI_FONT_BOLD, 16)).pack(anchor="w")
+    ttk.Label(body, text="Search the latest 500 entries by app, original words or final text.").pack(anchor="w")
+    bar = ttk.Frame(body)
+    bar.pack(fill="x", pady=10)
+    search = ttk.Entry(bar)
+    search.pack(side="left", fill="x", expand=True)
+    search.focus_set()
+    rows = []
+    visible = []
+    table = ttk.Treeview(body, columns=("time", "text"), show="headings", height=8, selectmode="browse")
+    table.heading("time", text="Recorded")
+    table.heading("text", text="Final text")
+    table.column("time", width=155, stretch=False)
+    table.pack(fill="both", expand=True)
+    actions = ttk.Frame(body)
+    actions.pack(fill="x", pady=8)
+    original = tk.BooleanVar(master=w)
+    status = ttk.Label(actions)
+    status.pack(side="right")
+    preview = ScrolledText(body, height=7, wrap="word", padx=10, pady=8, state="disabled")
+    preview.pack(fill="both", expand=True)
+
+    def show(*_):
+        selected = table.selection()
+        value = ""
+        if selected:
+            row = visible[int(selected[0])]
+            value = row["raw"] if original.get() else row["text"]
+        preview.configure(state="normal")
+        preview.delete("1.0", "end")
+        preview.insert("1.0", value)
+        preview.configure(state="disabled")
+        copy_button.configure(state="normal" if value else "disabled")
+        status.configure(text=f"{len(visible)} matches" if rows else "No saved dictations")
+
+    def copy():
+        try:
+            app.pc.copy(preview.get("1.0", "end-1c"))
+            status.configure(text="Copied")
+        except Exception:
+            status.configure(text="Clipboard unavailable")
+
+    def filter_rows(*_):
+        query = search.get().strip().casefold()
+        table.delete(*table.get_children())
+        visible[:] = [r for r in rows if any(query in v.casefold() for v in r.values())]
+        for index, row in enumerate(visible):
+            table.insert("", "end", iid=str(index), values=(
+                row["time"][:16].replace("T", " "), " ".join(row["text"][:160].split())))
+        if visible:
+            table.selection_set("0")
+        show()
+
+    def refresh():
+        try:
+            rows[:] = recent_history(path)
+        except OSError:
+            messagebox.showerror("FlowType", "Could not read history.", parent=w)
+            rows.clear()
+        filter_rows()
+
+    ttk.Button(bar, text="Refresh", command=refresh).pack(side="right", padx=(8, 0))
+    copy_button = ttk.Button(actions, text="Copy text", command=copy)
+    copy_button.pack(side="left")
+    ttk.Checkbutton(actions, text="Show original", variable=original, command=show).pack(side="left", padx=12)
+    table.bind("<<TreeviewSelect>>", show)
+    search.bind("<KeyRelease>", filter_rows)
+    refresh()

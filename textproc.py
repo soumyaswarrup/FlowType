@@ -3,6 +3,7 @@ and optional LLM polishing. Pure Python, no platform dependencies."""
 import json
 import os
 import re
+import unicodedata
 import urllib.error
 import urllib.request
 
@@ -23,7 +24,7 @@ HALLUCINATIONS = {
 def apply_replacements(text, replacements):
     for spoken, written in (replacements or {}).items():
         if spoken:
-            text = re.sub(r"(?i)(?<!\w)" + re.escape(spoken) + r"(?!\w)", written, text)
+            text = re.sub(r"(?i)(?<!\w)" + re.escape(spoken) + r"(?!\w)", lambda _: written, text)
     return text
 
 
@@ -366,23 +367,52 @@ SNIPPET_RE = re.compile(r"(?i)^\s*(?:please\s+)?(?:insert|paste|type|add|put|sni
 
 
 def _norm(s):
-    return re.sub(r"[^a-z0-9 ]+", "", re.sub(r"^(?:my|the|our)\s+", "", s.lower().strip())).strip()
+    s = unicodedata.normalize("NFC", s.casefold())
+    s = re.sub(r"^(?:my|the|our)\s+", "", s.strip())
+    # Keep combining marks (including Indic vowel signs) attached to letters.
+    return " ".join("".join(c for c in s if c.isalnum() or c.isspace()
+                            or unicodedata.category(c).startswith("M")).split())
 
 
 def find_snippet(raw, snippets):
-    """'Insert my signature' -> the saved 'signature' text, else None."""
+    """Expand a unique match, preserving typo tolerance for long ASCII names."""
     import difflib
-    if not snippets:
-        return None
     m = SNIPPET_RE.match(raw or "")
-    if not m:
+    if not m or not snippets:
         return None
     said = _norm(m.group(1))
-    keys = {_norm(k): v for k, v in snippets.items()}
+    if not said:
+        return None
+    keys = {}
+    for name, value in snippets.items():
+        key = _norm(name)
+        keys[key] = None if key in keys else value
     if said in keys:
         return keys[said]
-    close = difflib.get_close_matches(said, list(keys), n=1, cutoff=0.75)
-    return keys[close[0]] if close else None
+    if said.isascii() and len(said) >= 6:
+        close = difflib.get_close_matches(said, [k for k in keys if k.isascii()],
+                                          n=2, cutoff=0.85)
+        if len(close) == 1:
+            return keys[close[0]]
+    return None
+
+
+def local_dictation(raw):
+    """Explicit local commands bypass rewriting and sending. None means normal speech."""
+    literal = re.fullmatch(r"literal text[,:]?\s+(.+)", raw.strip(), re.I | re.S)
+    if literal:
+        return literal[1]
+    match = re.fullmatch(r"(bullet|numbered|check)\s*list[,:.\s]+(.+)", raw.strip(), re.I | re.S)
+    if not match:
+        return None
+    items = re.split(r"\bnext item\b", match[2], flags=re.I)
+    items = [item.strip(" \t\n.,;:") for item in items]
+    if len(items) < 2 or not all(items):
+        return None
+    kind = match[1].lower()
+    def prefix(n):
+        return {"check": "- [ ]", "bullet": "•", "numbered": f"{n}."}[kind]
+    return "\n".join(f"{prefix(i)} {item}" for i, item in enumerate(items, 1))
 
 
 # ---------------------------------------------------------------- learning words
