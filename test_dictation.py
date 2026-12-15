@@ -83,3 +83,27 @@ class DictationTests(unittest.TestCase):
             next(x for x in widgets if isinstance(x, ttk.Checkbutton)).invoke()
             copy.invoke()
             app.pc.copy.assert_called_with("first")
+
+    @unittest.skipUnless(os.environ.get("DISPLAY"), "needs a display")
+    def test_settings_navigation(self):
+        import tkinter as tk
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        app = Mock(cfg={"model": "small.en"}, status="Ready")
+        app.tone_setting.return_value = "auto"
+        app.grammar_state.return_value = "off"
+        app.stats_text.return_value = "This week"
+        settings_window.open_settings(root, app, Mock(), "history.jsonl", "PRIVACY.md", "test")
+        root.update()
+        window = settings_window._open["w"]
+        rail, main = window.winfo_children()
+        stack = main.winfo_children()[0]
+        buttons = [b for b in rail.winfo_children() if isinstance(b, tk.Button)]
+        self.assertEqual(len(buttons), 7)
+        for button in buttons[:-1]:
+            button.invoke()
+            root.update()
+            pages = [f for f in stack.winfo_children() if f.winfo_ismapped()]
+            self.assertEqual(len(pages), 1)
+            self.assertEqual(pages[0].winfo_children()[0]["text"], button["text"])

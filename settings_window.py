@@ -18,6 +18,101 @@ GRAMMAR = [("off", "Off"), ("online", "Online (LanguageTool)"), ("offline", "Off
 MOUSE = [("", "Off"), ("middle", "Middle button"), ("x1", "Back side button"), ("x2", "Forward side button")]
 
 
+INK = "#191d35"
+DIM = "#626982"
+ACCENT = "#6146dc"
+NAV = "#191931"
+LINE = "#dde0ec"
+
+
+def _theme(w):
+    style = ttk.Style(w)
+    if "flowtype" not in style.theme_names():
+        style.theme_create("flowtype", parent="clam")
+    style.theme_use("flowtype")
+    w.configure(bg="white")
+    style.configure(".", background="white", foreground=INK, font=(ps.UI_FONT, 10))
+    style.configure("Heading.TLabel", font=(ps.UI_FONT, 19, "bold"))
+    style.configure("Muted.TLabel", foreground=DIM)
+    style.configure("TButton", padding=(13, 8), background="#f1f2f8", borderwidth=0)
+    style.map("TButton", background=[("active", "#e7e7f4")])
+    style.configure("Primary.TButton", foreground="white", background=ACCENT)
+    style.map("Primary.TButton", background=[("disabled", "#a6a4bf"), ("active", "#4931ba")])
+    style.configure("Danger.TButton", foreground="#ab2544", background="#fff1f3")
+    style.configure("TCheckbutton", padding=(0, 4), indicatorbackground="white")
+    style.map("TCheckbutton", background=[("active", "white")])
+    for name in ("TEntry", "TCombobox"):
+        style.configure(name, padding=7, bordercolor=LINE, lightcolor="white", darkcolor="white")
+        style.map(name, bordercolor=[("focus", ACCENT)], fieldbackground=[("readonly", "#f6f6fc")],
+                  foreground=[("readonly", INK)])
+    style.configure("Treeview", rowheight=max(34, int(w.winfo_fpixels("22p"))),
+                    bordercolor=LINE, fieldbackground="white")
+    style.map("Treeview", background=[("selected", "#edeaff")], foreground=[("selected", "#4931ba")])
+    style.configure("Treeview.Heading", background="#f3f4fa", padding=7, foreground=DIM)
+
+
+def _sidebar(w, app, path, version):
+    rail = tk.Frame(w, bg=NAV, padx=14, pady=22)
+    rail.pack(side="left", fill="y")
+    brand = tk.Frame(rail, bg=NAV)
+    brand.pack(anchor="w", padx=10, pady=(0, 26))
+    mark = tk.Canvas(brand, width=32, height=32, bg=NAV, highlightthickness=0)
+    mark.pack(side="left")
+    mark.create_oval(0, 0, 32, 32, fill=ACCENT, outline="")
+    for i, h in enumerate((3, 7, 10, 6, 3)):
+        x = 8 + i * 4
+        mark.create_line(x, 16-h, x, 16+h, width=2, capstyle="round", fill="white")
+    tk.Label(brand, text="FlowType", bg=NAV, fg="white",
+             font=(ps.UI_FONT, 14, "bold")).pack(side="left", padx=7)
+    tk.Label(rail, text=f"v{version}", bg=NAV, fg="#aaaac6",
+             font=(ps.UI_FONT, 9)).pack(side="bottom", anchor="w", padx=14)
+    main = ttk.Frame(w)
+    main.pack(fill="both", expand=True)
+    stack = ttk.Frame(main, padding=(28, 24, 28, 8))
+    stack.pack(fill="both", expand=True)
+    stack.columnconfigure(0, weight=1)
+    stack.rowconfigure(0, weight=1)
+    sections = {}
+
+    def nav(label, action):
+        btn = tk.Button(rail, text=label, command=action, anchor="w", width=15, padx=14, pady=10,
+                        font=(ps.UI_FONT, 10), bg=NAV, fg="#d1d1e5", activebackground="#38365c",
+                        activeforeground="white", relief="flat", borderwidth=0, highlightthickness=1,
+                        highlightbackground=NAV, highlightcolor="#b1a2ff", cursor="hand2")
+        btn.pack(fill="x", pady=2)
+        return btn
+
+    def select(name):
+        for key, (button, frame) in sections.items():
+            button.configure(bg=ACCENT if key == name else NAV, fg="white" if key == name else "#d1d1e5")
+            if key == name:
+                frame.grid()
+            else:
+                frame.grid_remove()
+
+    def page(name, description):
+        frame = ttk.Frame(stack)
+        frame.grid(row=0, column=0, sticky="nsew")
+        ttk.Label(frame, text=name, style="Heading.TLabel").pack(anchor="w")
+        ttk.Label(frame, text=description, style="Muted.TLabel", wraplength=490).pack(anchor="w", pady=(5, 20))
+        content = ttk.Frame(frame)
+        content.pack(fill="both", expand=True)
+        sections[name] = (nav(name, lambda: select(name)), frame)
+        return content
+
+    pages = [page(*item) for item in (
+        ("Dictation", "Choose how FlowType listens, formats and inserts your words."),
+        ("Shortcuts", "Use + between keys. Restart FlowType to apply shortcut changes."),
+        ("Snippets", "Turn a short spoken phrase into a reusable reply."),
+        ("Dictionary", "Teach FlowType your names, acronyms and preferred spellings."),
+        ("Privacy", "Control where dictation pauses and what stays on this device."),
+        ("About", "Your version, activity and speech engine status."))]
+    tk.Frame(rail, height=1, bg="#383857").pack(fill="x", pady=12, padx=10)
+    nav("Open history", lambda: open_history(w.master, app, path))
+    select("Dictation")
+    return main, pages
+
+
 def _combo(parent, choices, current):
     labels = [lbl for _, lbl in choices]
     var = tk.StringVar(value=next((lbl for val, lbl in choices if val == current), labels[0]))
@@ -27,7 +122,8 @@ def _combo(parent, choices, current):
 
 def _text(parent, value, height=10):
     frame = ttk.Frame(parent)
-    t = tk.Text(frame, height=height, width=60, wrap="none", font=(ps.UI_FONT, 10), undo=True)
+    t = tk.Text(frame, height=height, width=44, wrap="char", bg="#f8f9fd", fg=INK, relief="flat", padx=12, pady=10,
+                highlightthickness=1, highlightbackground=LINE, highlightcolor=ACCENT, font=(ps.UI_FONT, 10), undo=True)
     sb = ttk.Scrollbar(frame, command=t.yview)
     t.configure(yscrollcommand=sb.set)
     t.pack(side="left", fill="both", expand=True)
@@ -51,7 +147,12 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     w.title("FlowType settings")
     w.attributes("-topmost", True)
     w.after(400, lambda: w.attributes("-topmost", False))
-    w.minsize(560, 470)
+    _theme(w)
+    scale = max(1, w.winfo_fpixels("1i") / 96)
+    width = min(int(846 * scale), w.winfo_screenwidth() - 30)
+    height = min(int(652 * scale), w.winfo_screenheight() - 70)
+    w.geometry(f"{width}x{height}")
+    w.minsize(min(width, 780), min(height, 610))
     try:
         ico = os.path.join(os.path.dirname(os.path.abspath(__file__)), "flowtype.ico")
         if ps.IS_WIN and os.path.exists(ico):
@@ -59,13 +160,8 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     except Exception:
         pass
 
-    nb = ttk.Notebook(w)
-    nb.pack(fill="both", expand=True, padx=10, pady=(10, 0))
+    main, (g, shortcuts, s, wd, pv, ab) = _sidebar(w, app, history_path, version)
     getters = {}
-
-    # ---------------------------------------------------------- General
-    g = ttk.Frame(nb, padding=12)
-    nb.add(g, text="General")
     row = 0
 
     def label(parent, text, r, **kw):
@@ -76,12 +172,13 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
                                ("hotkey_paste_last", "Paste last dictation", "ctrl+alt+v"),
                                ("hotkey_read_aloud", "Read selection aloud", "ctrl+alt+r"),
                                ("hotkey_learn", "Learn selected word", "ctrl+alt+d")):
-        label(g, text, row)
+        label(shortcuts, text, row)
         var = tk.StringVar(value=cfg.get(key, default))
-        ttk.Entry(g, textvariable=var, width=36).grid(row=row, column=1, sticky="w")
+        ttk.Entry(shortcuts, textvariable=var, width=36).grid(row=row, column=1, sticky="w")
         getters[key] = (lambda v=var: v.get().strip().lower())
         row += 1
 
+    row = 0
     for key, text, choices, current in (
             ("model", "Speed vs accuracy", MODELS + ([(cfg.get("model"), cfg.get("model"))]
                                                      if cfg.get("model") not in dict(MODELS) else []), cfg.get("model")),
@@ -97,6 +194,7 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     checks = ttk.Frame(g)
     checks.grid(row=row, column=0, columnspan=2, sticky="w", pady=(10, 0))
     for i, (key, text, default) in enumerate((
+            ("voice_commands", "Voice commands for lists, line breaks and literal text", True),
             ("spoken_punctuation", 'Spoken punctuation ("comma", "new line")', False),
             ("live_preview", "Live preview while talking", True),
             ("email_format", "Email formatting in Gmail / Outlook", True),
@@ -104,12 +202,10 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
             ("sounds", "Start / stop sounds", True),
             ("show_overlay", "Show the floating pill", True))):
         var = tk.BooleanVar(value=bool(cfg.get(key, default)))
-        ttk.Checkbutton(checks, text=text, variable=var).grid(row=i // 2, column=i % 2, sticky="w", padx=(0, 18), pady=2)
+        ttk.Checkbutton(checks, text=text, variable=var).grid(row=i, column=0, sticky="w", padx=(0, 18), pady=2)
         getters[key] = (lambda v=var: bool(v.get()))
 
     # ---------------------------------------------------------- Snippets
-    s = ttk.Frame(nb, padding=12)
-    nb.add(s, text="Snippets")
     ttk.Label(s, text='Say "insert <name>" to type the text. One per line:  name = text   (write \\n for a new line)',
               wraplength=520).pack(anchor="w", pady=(0, 6))
     snip_lines = "\n".join(f"{k} = {v.replace(chr(10), chr(92) + 'n')}" for k, v in (cfg.get("snippets") or {}).items())
@@ -127,8 +223,6 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     getters["snippets"] = parse_snips
 
     # ---------------------------------------------------------- Words
-    wd = ttk.Frame(nb, padding=12)
-    nb.add(wd, text="Words")
     ttk.Label(wd, text="Names and terms FlowType should know (one per line):").pack(anchor="w")
     f, get_dict = _text(wd, "\n".join(cfg.get("dictionary") or []), 6)
     f.pack(fill="both", expand=True, pady=(2, 10))
@@ -148,8 +242,6 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     getters["replacements"] = parse_repl
 
     # ---------------------------------------------------------- Privacy
-    pv = ttk.Frame(nb, padding=12)
-    nb.add(pv, text="Privacy")
     ttk.Label(pv, text="Pause FlowType when the window title contains (one per line) - "
                        "for password managers, banking and other sensitive apps:", wraplength=520).pack(anchor="w")
     f, get_pause = _text(pv, "\n".join(cfg.get("pause_in_apps") or []), 7)
@@ -173,14 +265,12 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
             if history and history.winfo_exists():
                 history.destroy()
             app.ui.put(("info", "History deleted"))
-    ttk.Button(btns, text="Delete history", command=clear_history).pack(side="left")
+    ttk.Button(btns, text="Delete history", style="Danger.TButton", command=clear_history).pack(side="left")
     ttk.Button(btns, text="Privacy policy", command=lambda: ps.open_path(privacy_path)
                if os.path.exists(privacy_path) else ps.open_path("https://github.com/soumyaswarrup/FlowType/blob/main/PRIVACY.md")
                ).pack(side="left", padx=8)
 
     # ---------------------------------------------------------- About
-    ab = ttk.Frame(nb, padding=16)
-    nb.add(ab, text="About")
     ttk.Label(ab, text=f"FlowType {version}", font=(ps.UI_FONT_BOLD, 15)).pack(anchor="w")
     ttk.Label(ab, text="Free, open-source voice typing. Speech recognition runs on your computer.").pack(anchor="w", pady=(4, 10))
     ttk.Label(ab, text=app.stats_text()).pack(anchor="w")
@@ -188,8 +278,8 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     ttk.Button(ab, text="Open GitHub page", command=lambda: ps.open_path("https://github.com/soumyaswarrup/FlowType")).pack(anchor="w")
 
     # ---------------------------------------------------------- buttons
-    bar = ttk.Frame(w, padding=10)
-    bar.pack(fill="x")
+    bar = ttk.Frame(main, padding=(28, 12, 28, 20))
+    bar.pack(side="bottom", fill="x", before=main.winfo_children()[0])
 
     def close():
         _open["w"] = None
@@ -225,7 +315,7 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
         else:
             app.ui.put(("info", "Settings saved"))
 
-    ttk.Button(bar, text="Save", command=save).pack(side="right")
+    ttk.Button(bar, text="Save changes", style="Primary.TButton", command=save).pack(side="right")
     ttk.Button(bar, text="Cancel", command=close).pack(side="right", padx=8)
     w.protocol("WM_DELETE_WINDOW", close)
     w.bind("<Escape>", lambda e: close())
@@ -257,16 +347,18 @@ def open_history(root, app, path):
         old.destroy()
     w = _open["history"] = tk.Toplevel(root)
     w.title("FlowType · Dictation history")
-    w.geometry("760x570")
+    _theme(w)
+    w.geometry("780x620")
     w.minsize(520, 400)
     w.bind("<Escape>", lambda _: w.destroy())
     body = ttk.Frame(w, padding=16)
     body.pack(fill="both", expand=True)
-    ttk.Label(body, text="Dictation history", font=(ps.UI_FONT_BOLD, 16)).pack(anchor="w")
-    ttk.Label(body, text="Search the latest 500 entries by app, original words or final text.").pack(anchor="w")
+    ttk.Label(body, text="Dictation history", style="Heading.TLabel").pack(anchor="w")
+    ttk.Label(body, style="Muted.TLabel", text="Search the latest 500 entries by app, original words or final text.").pack(anchor="w")
     bar = ttk.Frame(body)
     bar.pack(fill="x", pady=10)
-    search = ttk.Entry(bar)
+    term = tk.StringVar(master=w)
+    search = ttk.Entry(bar, textvariable=term)
     search.pack(side="left", fill="x", expand=True)
     search.focus_set()
     rows = []
@@ -275,13 +367,18 @@ def open_history(root, app, path):
     table.heading("time", text="Recorded")
     table.heading("text", text="Final text")
     table.column("time", width=155, stretch=False)
-    table.pack(fill="both", expand=True)
+    scroll = ttk.Scrollbar(body, command=table.yview)
+    table.configure(yscrollcommand=scroll.set)
+    results = ttk.Frame(body)
+    results.pack(fill="both", expand=True)
+    scroll.pack(in_=results, side="right", fill="y")
+    table.pack(in_=results, fill="both", expand=True)
     actions = ttk.Frame(body)
     actions.pack(fill="x", pady=8)
     original = tk.BooleanVar(master=w)
     status = ttk.Label(actions)
     status.pack(side="right")
-    preview = ScrolledText(body, height=7, wrap="word", padx=10, pady=8, state="disabled")
+    preview = ScrolledText(body, height=7, wrap="word", bg="#f6f7fc", fg=INK, relief="flat", font=(ps.UI_FONT, 11), padx=10, pady=8, state="disabled")
     preview.pack(fill="both", expand=True)
 
     def show(*_):
@@ -305,7 +402,7 @@ def open_history(root, app, path):
             status.configure(text="Clipboard unavailable")
 
     def filter_rows(*_):
-        query = search.get().strip().casefold()
+        query = term.get().strip().casefold()
         table.delete(*table.get_children())
         visible[:] = [r for r in rows if any(query in v.casefold() for v in r.values())]
         for index, row in enumerate(visible):
@@ -324,9 +421,9 @@ def open_history(root, app, path):
         filter_rows()
 
     ttk.Button(bar, text="Refresh", command=refresh).pack(side="right", padx=(8, 0))
-    copy_button = ttk.Button(actions, text="Copy text", command=copy)
+    copy_button = ttk.Button(actions, text="Copy text", style="Primary.TButton", command=copy)
     copy_button.pack(side="left")
     ttk.Checkbutton(actions, text="Show original", variable=original, command=show).pack(side="left", padx=12)
     table.bind("<<TreeviewSelect>>", show)
-    search.bind("<KeyRelease>", filter_rows)
+    term.trace_add("write", filter_rows)
     refresh()

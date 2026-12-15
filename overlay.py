@@ -17,11 +17,11 @@ import platform_support as ps
 
 SS = 2  # draw at 2x, then scale down = smooth edges
 
-BG_TOP = (30, 32, 46)
-BG_BOTTOM = (14, 15, 24)
+BG_TOP = (43, 40, 77)
+BG_BOTTOM = (21, 20, 42)
 EDGE = (255, 255, 255, 26)
 TEXT = (243, 244, 246)
-MUTED = (156, 163, 175)
+MUTED = (193, 191, 220)
 GREEN = (34, 197, 94)
 RED = (239, 68, 68)
 AMBER = (245, 158, 11)
@@ -166,7 +166,9 @@ class Overlay:
         command = bool(getattr(self.app, "command", False))
 
         if st == "listening":
-            self.W = int((600 if preview else 340) * s)
+            label_width = self.f_main.getlength(self.text) / SS
+            desired = 580 * s if preview else max(300 * s, 208 * s + label_width)
+            self.W = int(min(desired, self.root.winfo_screenwidth() * 0.92))
         else:
             tw = self.f_main.getlength(self.text + "...") / SS
             self.W = int(min(max(tw + 80 * s, 220 * s), self.root.winfo_screenwidth() * 0.9))
@@ -198,16 +200,17 @@ class Overlay:
             d.ellipse((ix - r, cy - r, ix + r, cy + r), fill=accent + (255,))
             self._mic_glyph(d, ix, cy, r * 0.62)
             # waves
-            x0, x1 = int(56 * s * SS), int(214 * s * SS)
+            unit = s * SS
+            tx = int(min(184 * unit, max(94 * unit, W - 24 * unit - label_width * SS)))
+            x0, x1 = int(54 * unit), int(tx - 16 * unit)
             amp = (3 + 15 * self.lvl) * s * SS
             self._waves(d, x0, x1, cy, amp, t, WAVES_CMD if command else WAVES, g)
             # words / label + timer
-            tx = int(228 * s * SS)
             secs = int(t - self.app.rec_started) if self.app.recording else 0
             timer = "%d:%02d" % (secs // 60, secs % 60)
             room = W - tx - int(24 * s * SS)
-            main = self._text_fit(preview, self.f_main, room) if preview else self.text
-            sub = f"{timer}  ·  {self.text}" if preview else timer
+            main = self._text_fit(preview or self.text, self.f_main, room)
+            sub = f"{timer}  ·  {self.text}" if preview and self.f_sub.getlength(timer + "  ·  " + self.text) <= room else timer
             d.text((tx, cy - 3 * s * SS), main, font=self.f_main, fill=TEXT + (255,), anchor="ls")
             d.text((tx, cy + 15 * s * SS), sub, font=self.f_sub, fill=MUTED + (255,), anchor="ls")
         else:

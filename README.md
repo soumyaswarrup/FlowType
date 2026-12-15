@@ -177,7 +177,7 @@ Tray menu → **Grammar**:
 Clear mistakes are fixed before typing (*"I has completed"* → *"I have completed"*). When there's more than one possible fix, a small popup suggests it instead of guessing.
 
 ### ⚙️ Settings
-Click the purple mic next to the clock (on Windows: the **^** arrow → click the mic) → **Settings…**. Tabs for hotkeys, speed, tone, grammar, mouse/foot pedal, snippets, your words, privacy (paused apps, history) and about.
+Click the purple mic next to the clock (on Windows: the **^** arrow → click the mic) → **Settings…**. Use the sidebar to open Dictation, Shortcuts, Snippets, Dictionary, Privacy, About or your dictation history.
 
 ## 🛠️ For developers
 Python app (`platform_support.py` = everything that differs between Windows / macOS / Linux; `flowtype.py` = tray app, hotkeys, recording, overlay, command mode; `textproc.py` = clean-up, "send it", grammar, email layout, snippets, tone per app, AI calls).
