@@ -34,7 +34,7 @@ jobs:
           python scripts\windows\make_version_file.py $ver
           Set-Content -Path _version.py -Value "__version__ = `"$($ver.TrimStart('v'))`"" -Encoding utf8
           python -m PyInstaller --noconfirm --clean --windowed --name FlowType `
-            --icon flowtype.ico --version-file version_info.txt `
+            --icon flowtype.ico --add-data "PRIVACY.md:." --version-file version_info.txt `
             --collect-data faster_whisper `
             --collect-binaries ctranslate2 `
             --hidden-import pystray._win32 `

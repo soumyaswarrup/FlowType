@@ -25,7 +25,7 @@ MUTED = (199, 198, 201)
 GREEN = (34, 197, 94)
 RED = (239, 68, 68)
 AMBER = (245, 158, 11)
-WAVES = [(167, 139, 250), (96, 165, 250), (34, 211, 238)]           # dictation: violet, blue, cyan
+WAVES = [(255, 205, 136), (255, 124, 78), (255, 150, 187)]           # dictation: amber, coral, pink
 WAVES_CMD = [(251, 191, 36), (249, 115, 22), (244, 63, 94)]         # command mode: amber, orange, rose
 
 FONT_FILES = {
@@ -311,9 +311,12 @@ class Overlay:
                     finally:
                         w.destroy()
                     continue
-                if state in ("settings", "history"):
+                if state in ("settings", "history", "pad"):
                     try:
-                        if state == "history":
+                        if state == "pad":
+                            import settings_window
+                            settings_window.open_pad(self.root, self.app)
+                        elif state == "history":
                             self.app.show_history()
                         else:
                             self.app.show_settings()

@@ -5,6 +5,14 @@ Speech recognition runs **offline on your PC** (OpenAI Whisper via faster-whispe
 
 ![FlowType on-screen indicator](screenshot.png)
 
+## Desktop preview
+
+Open the orange F in the Windows tray or Mac menu bar. **Open dictation pad** records into an editable draft. Stop recording and choose **Copy draft** when ready. This button bypasses automatic paste, sending, saved history and online cleanup. The regular global shortcuts still type in the focused app.
+
+Preview builds are available as artifacts on successful desktop preview runs in GitHub Actions. Windows uses the per-user setup executable. For Apple silicon, unzip the matching arm64 package and move FlowType.app to Applications. The Mac preview is ad-hoc signed and has no Apple notarization. If macOS blocks the preview, use the source instructions below. Grant FlowType microphone access for speech, plus Accessibility and Input Monitoring for system shortcuts. Mac app data lives in ~/Library/Application Support/FlowType.
+
+To build on macOS with Python 3.12, install the packages in requirements.txt and PyInstaller, then run `bash scripts/macos/build.sh` on the target architecture.
+
 ## Try these offline commands
 
 | Say | Result |
@@ -128,7 +136,7 @@ If a name or term comes out wrong (e.g. *seem* instead of **SIEM**), fix it in t
 FlowType remembers the spelling and auto-corrects it from then on ("Learned: seem → SIEM"). Selecting any word and pressing `Ctrl + Alt + D` also adds it to your vocabulary, which helps recognition.
 
 ### 4. Choose your tone
-Right-click the purple mic → **Tone** and pick how you want to sound. Everything you dictate is written that way:
+Right-click the orange F → **Tone** and pick how you want to sound. Everything you dictate is written that way:
 
 | Tone | What you get | Example: *"hey I'm gonna send u the report asap, thanks"* |
 |---|---|---|
@@ -177,7 +185,7 @@ Tray menu → **Grammar**:
 Clear mistakes are fixed before typing (*"I has completed"* → *"I have completed"*). When there's more than one possible fix, a small popup suggests it instead of guessing.
 
 ### ⚙️ Settings
-Click the purple mic next to the clock (on Windows: the **^** arrow → click the mic) → **Open FlowType…**. Home shows seven days of local usage, the hold shortcut and three recent entries. Copy a full entry or search history. Words per minute counts final output words divided by total recorded minutes for timed entries, so snippet expansions can raise the figure.
+Click the orange F next to the clock (on Windows: the **^** arrow → click the mic) → **Open FlowType…**. Home shows seven days of local usage, the hold shortcut and three recent entries. Copy a full entry or search history. Words per minute counts final output words divided by total recorded minutes for timed entries, so snippet expansions can raise the figure.
 
 Choose **Auto** under **Dictation → Tone** to use **Styles**. Preview a sentence and choose Formal, Casual or Plain separately for personal chats, work chats (Slack, Teams, Google Chat, LinkedIn messaging), email, documents and other apps. Detection uses window titles. Code editors keep their own formatting.
 

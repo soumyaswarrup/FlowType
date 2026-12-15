@@ -185,3 +185,43 @@ class DictationTests(unittest.TestCase):
         self.assertEqual(len(table.get_children()), 1)
         search.insert("end", "abc")
         self.assertFalse(table.get_children())
+
+    def test_pad_never_pastes_or_sends(self):
+        import queue
+        replies = queue.Queue()
+        app = Mock(cfg={"auto_send": True, "save_history": True, "cleanup": "llm"})
+        app.jobs.get.side_effect = [([0], "Gmail", replies), StopIteration]
+        app.transcribe_local.return_value = "send it"
+        with self.assertRaises(StopIteration):
+            flowtype.App.worker(app)
+        self.assertEqual(replies.get_nowait(), "send it")
+        app.type_text.assert_not_called()
+        app.press_enter.assert_not_called()
+        app.save_history.assert_not_called()
+
+    def test_pad_silence(self):
+        import queue
+        import threading
+        replies = queue.Queue()
+        app = Mock(recording=True, frames=[], rec_source=replies, lock=threading.Lock())
+        flowtype.App.stop_recording(app)
+        self.assertEqual(replies.get_nowait(), "")
+        app.jobs.put.assert_not_called()
+
+    @unittest.skipUnless(os.environ.get("DISPLAY"), "needs a display")
+    def test_pad_window(self):
+        import tkinter as tk
+        from tkinter import ttk
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        root.withdraw()
+        app = Mock(recording=False, busy=False, model=object())
+        settings_window.open_pad(root, app)
+        root.update()
+        pad = settings_window._open["pad"]
+        frame = pad.winfo_children()[0]
+        bar = frame.winfo_children()[1]
+        start = next(b for b in bar.winfo_children() if isinstance(b, ttk.Button))
+        start.invoke()
+        app.start_recording.assert_called_once()
+        pad.destroy()

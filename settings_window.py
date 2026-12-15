@@ -18,10 +18,10 @@ GRAMMAR = [("off", "Off"), ("online", "Online (LanguageTool)"), ("offline", "Off
 MOUSE = [("", "Off"), ("middle", "Middle button"), ("x1", "Back side button"), ("x2", "Forward side button")]
 
 
-INK = "#242321"
+INK = "#282334"
 DIM = "#696862"
-ACCENT = "#292827"
-NAV = "#f6f5f1"
+ACCENT = "#39253c"
+NAV = "#faf8f4"
 LINE = "#dde0ec"
 
 
@@ -34,10 +34,10 @@ def _theme(w):
     style.configure(".", background="white", foreground=INK, font=(ps.UI_FONT, 10))
     style.configure("Heading.TLabel", font=(ps.UI_FONT, 19, "bold"))
     style.configure("Muted.TLabel", foreground=DIM)
-    style.configure("TButton", padding=(13, 8), background="#f1f2f8", borderwidth=0)
-    style.map("TButton", background=[("active", "#e7e7f4")])
+    style.configure("TButton", padding=(13, 8), background="#f6f1ec", borderwidth=0)
+    style.map("TButton", background=[("active", "#ffebe2")])
     style.configure("Primary.TButton", foreground="white", background=ACCENT)
-    style.map("Primary.TButton", background=[("disabled", "#a6a4bf"), ("active", "#4931ba")])
+    style.map("Primary.TButton", background=[("disabled", "#a6a4bf"), ("active", "#96351e")])
     style.configure("Danger.TButton", foreground="#ab2544", background="#fff1f3")
     style.configure("TCheckbutton", padding=(0, 4), indicatorbackground="white")
     style.map("TCheckbutton", background=[("active", "white")])
@@ -47,8 +47,115 @@ def _theme(w):
                   foreground=[("readonly", INK)])
     style.configure("Treeview", rowheight=max(34, int(w.winfo_fpixels("22p"))),
                     bordercolor=LINE, fieldbackground="white")
-    style.map("Treeview", background=[("selected", "#edeaff")], foreground=[("selected", "#4931ba")])
+    style.map("Treeview", background=[("selected", "#ffebe2")], foreground=[("selected", "#96351e")])
     style.configure("Treeview.Heading", background="#f3f4fa", padding=7, foreground=DIM)
+
+
+def open_pad(root, app):
+    """Use an isolated reply queue so focus changes can never redirect a draft."""
+    import queue
+    import time
+    from tkinter.scrolledtext import ScrolledText
+
+    old = _open.get("pad")
+    if old and old.winfo_exists():
+        old.deiconify()
+        old.lift()
+        return
+    w = _open["pad"] = tk.Toplevel(root)
+    w.title("FlowType · Dictation pad")
+    _theme(w)
+    w.geometry("620x455")
+    w.minsize(460, 340)
+    box = ttk.Frame(w, padding=22)
+    box.pack(fill="both", expand=True)
+    ttk.Label(box, text="Dictation pad", style="Heading.TLabel").pack(anchor="w")
+    ttk.Label(box, text="Local draft only. Copy the text you want to keep.",
+              style="Muted.TLabel").pack(anchor="w", pady=(4, 15))
+    bar = ttk.Frame(box)
+    bar.pack(fill="x")
+    draft = ScrolledText(box, font=(ps.UI_FONT, 12), height=8, width=30, undo=True,
+                         bg="#faf8f4", fg=INK, padx=14, pady=14, wrap="word", relief="flat")
+    draft.pack(fill="both", expand=True, pady=12)
+    foot = ttk.Frame(box)
+    foot.pack(fill="x")
+    count = ttk.Label(foot, style="Muted.TLabel")
+    count.pack(side="left")
+    status = ttk.Label(bar, style="Muted.TLabel")
+    status.pack(side="right")
+    replies = queue.Queue()
+    pending = False
+
+    def toggle():
+        nonlocal pending
+        if app.recording and app.rec_source is replies:
+            app._request_stop()
+            return
+        if pending or app.recording or app.busy or app.model is None:
+            return
+        app.start_recording(replies)
+        pending = app.recording and app.rec_source is replies
+        if not pending:
+            status.configure(text="Check microphone permissions")
+
+    def copy():
+        try:
+            app.pc.copy(draft.get("1.0", "end-1c"))
+            status.configure(text="Copied")
+        except Exception:
+            status.configure(text="Clipboard unavailable")
+
+    def tick():
+        nonlocal pending
+        try:
+            text = replies.get_nowait()
+        except queue.Empty:
+            pass
+        else:
+            pending = False
+            if text:
+                draft.edit_separator()
+                draft.insert("end", ("\n" if draft.get("1.0", "end-1c") else "") + text)
+                draft.edit_separator()
+                draft.see("end")
+            status.configure(text="Draft ready" if text else "No transcript. Try again.")
+        live = app.recording and app.rec_source is replies
+        if live:
+            elapsed = int(time.time() - app.rec_started)
+            status.configure(text=f"Recording   {elapsed // 60:02}:{elapsed % 60:02}")
+        elif pending:
+            status.configure(text="Transcribing…")
+        elif app.model is None:
+            status.configure(text=app.status)
+        elif status.cget("text") in ("", "Loading speech model..."):
+            status.configure(text="Ready")
+        ready = not pending and not app.recording and not app.busy and app.model is not None
+        button.configure(text="Stop recording" if live else "Start dictation",
+                         state="normal" if live or ready else "disabled")
+        words = len(draft.get("1.0", "end-1c").split())
+        count.configure(text=f"{words} word" + ("" if words == 1 else "s"))
+        copy_btn.configure(state="normal" if words else "disabled")
+        w.after(250, tick)
+
+    def close():
+        if pending:
+            if app.recording and app.rec_source is replies:
+                app._request_stop()
+            status.configure(text="Finishing recording…")
+            return
+        if draft.get("1.0", "end-1c").strip() and not messagebox.askyesno(
+                "Close draft", "Discard this draft? It won't be saved in history.", parent=w):
+            return
+        _open.pop("pad", None)
+        w.destroy()
+
+    button = ttk.Button(bar, text="Start dictation", style="Primary.TButton", command=toggle)
+    button.pack(side="left")
+    copy_btn = ttk.Button(foot, text="Copy draft", command=copy)
+    copy_btn.pack(side="right")
+    w.protocol("WM_DELETE_WINDOW", close)
+    w.bind("<Escape>", lambda _: close())
+    tick()
 
 
 def _home(parent, app, path):
@@ -67,19 +174,37 @@ def _home(parent, app, path):
         ttk.Label(stats, text=title, style="Muted.TLabel").grid(row=1, column=i, sticky="w", padx=(12 if i else 0, 0))
         values.append(value)
 
-    tint = "#eeeaff"
+    tint = "#fff0dd"
     banner = tk.Frame(parent, bg=tint, padx=18, pady=15)
     banner.pack(fill="x")
     wave = tk.Canvas(banner, width=92, height=56, bg=tint, highlightthickness=0)
     wave.pack(side="right")
     for i, height in enumerate((3, 6, 11, 6, 14, 23, 16, 8, 13, 19, 10, 5, 3)):
         x = 4 + i * 7
-        wave.create_line(x, 28-height, x, 28+height, width=4, capstyle="round", fill="#8569d7")
+        wave.create_line(x, 28-height, x, 28+height, width=4, capstyle="round", fill="#eb553a")
     hotkey = app.cfg.get("hotkey_hold", "ctrl+alt").title().replace("+", " + ")
+    if ps.IS_MAC:
+        hotkey = hotkey.replace("Alt", "Option").replace("Ctrl", "Control")
     tk.Label(banner, text=f"Hold {hotkey} to talk", font=(ps.UI_FONT, 13, "bold"),
              bg=tint, fg=INK).pack(anchor="w")
     tk.Label(banner, text="Click a text field, speak, then release to insert.",
              font=(ps.UI_FONT, 10), bg=tint, fg="#504669").pack(anchor="w", pady=(5, 0))
+    actions = ttk.Frame(parent)
+    actions.pack(fill="x", pady=(14, 0))
+    ttk.Button(actions, text="Open dictation pad", style="Primary.TButton",
+               command=lambda: open_pad(parent.winfo_toplevel().master, app)).pack(side="left")
+    ttk.Button(actions, text="Transcribe file", command=app.transcribe_file).pack(side="left", padx=8)
+    engine = ttk.Label(actions, style="Muted.TLabel")
+    engine.pack(side="right")
+
+    def show_engine():
+        if parent.winfo_ismapped():
+            label = "Recording" if app.recording else "Transcribing" if app.busy else (
+                "Ready" if app.model is not None else "Check model" if app.model_ready.is_set() else "Loading model…")
+            engine.configure(text=label)
+        parent.after(800, show_engine)
+
+    show_engine()
     header = ttk.Frame(parent)
     header.pack(fill="x", pady=(22, 6))
     ttk.Label(header, text="Recent dictations", font=(ps.UI_FONT, 12, "bold")).pack(side="left")
@@ -137,12 +262,12 @@ def _sidebar(w, app, path, version):
     rail.pack(side="left", fill="y")
     brand = tk.Frame(rail, bg=NAV)
     brand.pack(anchor="w", padx=10, pady=(0, 26))
-    mark = tk.Canvas(brand, width=32, height=32, bg=NAV, highlightthickness=0)
-    mark.pack(side="left")
-    mark.create_oval(0, 0, 32, 32, fill=ACCENT, outline="")
-    for i, h in enumerate((3, 7, 10, 6, 3)):
-        x = 8 + i * 4
-        mark.create_line(x, 16-h, x, 16+h, width=2, capstyle="round", fill="white")
+    from PIL import ImageTk
+    import branding
+    brand.icon = ImageTk.PhotoImage(branding.mark(36), master=w)
+    tk.Label(brand, image=brand.icon, bg=NAV).pack(side="left")
+    if ps.IS_WIN:
+        w.iconphoto(False, brand.icon)
     tk.Label(brand, text="FlowType", bg=NAV, fg=INK,
              font=(ps.UI_FONT, 14, "bold")).pack(side="left", padx=7)
     tk.Label(rail, text=f"v{version}", bg=NAV, fg="#716e66",
@@ -159,7 +284,7 @@ def _sidebar(w, app, path, version):
         btn = tk.Button(rail, text=label, command=action, anchor="w", width=15, padx=14, pady=10,
                         font=(ps.UI_FONT, 10), bg=NAV, fg="#575550", activebackground="#e9e7e1",
                         activeforeground=INK, relief="flat", borderwidth=0, highlightthickness=1,
-                        highlightbackground=NAV, highlightcolor="#b1a2ff", cursor="hand2")
+                        highlightbackground=NAV, highlightcolor="#ff653b", cursor="hand2")
         btn.pack(fill="x", pady=2)
         return btn
 
@@ -170,7 +295,7 @@ def _sidebar(w, app, path, version):
             else:
                 main.footer.pack(side="bottom", fill="x", before=stack)
         for key, (button, frame) in sections.items():
-            button.configure(bg="#e6e3dc" if key == name else NAV, fg=INK if key == name else "#575550")
+            button.configure(bg="#ffded0" if key == name else NAV, fg=INK if key == name else "#575550")
             if key == name:
                 frame.grid()
             else:
@@ -384,8 +509,8 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     w.after(400, lambda: w.attributes("-topmost", False))
     _theme(w)
     scale = max(1, w.winfo_fpixels("1i") / 96)
-    width = min(int(846 * scale), w.winfo_screenwidth() - 30)
-    height = min(int(652 * scale), w.winfo_screenheight() - 70)
+    width = min(int(910 * scale), w.winfo_screenwidth() - 30)
+    height = min(int(715 * scale), w.winfo_screenheight() - 70)
     w.geometry(f"{width}x{height}")
     w.minsize(min(width, 780), min(height, 610))
     try:
