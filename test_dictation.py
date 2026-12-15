@@ -219,9 +219,18 @@ class DictationTests(unittest.TestCase):
         settings_window.open_pad(root, app)
         root.update()
         pad = settings_window._open["pad"]
-        frame = pad.winfo_children()[0]
-        bar = frame.winfo_children()[1]
-        start = next(b for b in bar.winfo_children() if isinstance(b, ttk.Button))
-        start.invoke()
+        def children(parent):
+            for child in parent.winfo_children():
+                yield child
+                yield from children(child)
+
+        buttons = {b["text"]: b for b in children(pad) if isinstance(b, ttk.Button)}
+        buttons["Start dictation"].invoke()
         app.start_recording.assert_called_once()
+        replies = app.start_recording.call_args.args[0]
+        replies.put("My local draft")
+        root.after(450, root.quit)
+        root.mainloop()
+        buttons["Copy draft"].invoke()
+        app.pc.copy.assert_called_once_with("My local draft")
         pad.destroy()

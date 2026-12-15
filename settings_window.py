@@ -74,6 +74,13 @@ def open_pad(root, app):
               style="Muted.TLabel").pack(anchor="w", pady=(4, 15))
     bar = ttk.Frame(box)
     bar.pack(fill="x")
+    level = ttk.Progressbar(box, maximum=100, style="Voice.Horizontal.TProgressbar")
+    ttk.Style(w).configure("Voice.Horizontal.TProgressbar", background="#ed6039",
+                           troughcolor="#f6eee7", thickness=5)
+    level.pack(fill="x", pady=(12, 0))
+    preview = ttk.Label(box, text="Press the button to record here. Global shortcuts still type in other apps.",
+                        style="Muted.TLabel", width=1)
+    preview.pack(fill="x", pady=(7, 0))
     draft = ScrolledText(box, font=(ps.UI_FONT, 12), height=8, width=30, undo=True,
                          bg="#faf8f4", fg=INK, padx=14, pady=14, wrap="word", relief="flat")
     draft.pack(fill="both", expand=True, pady=12)
@@ -113,6 +120,7 @@ def open_pad(root, app):
             pass
         else:
             pending = False
+            preview.configure(text="Record again to add another paragraph.")
             if text:
                 draft.edit_separator()
                 draft.insert("end", ("\n" if draft.get("1.0", "end-1c") else "") + text)
@@ -120,11 +128,14 @@ def open_pad(root, app):
                 draft.see("end")
             status.configure(text="Draft ready" if text else "No transcript. Try again.")
         live = app.recording and app.rec_source is replies
+        level.configure(value=min(100, app.level * 1200) if live else 0)
         if live:
+            preview.configure(text=(app.preview_text or "Listening…")[-64:])
             elapsed = int(time.time() - app.rec_started)
             status.configure(text=f"Recording   {elapsed // 60:02}:{elapsed % 60:02}")
         elif pending:
             status.configure(text="Transcribing…")
+            preview.configure(text="Finishing your draft on this computer…")
         elif app.model is None:
             status.configure(text=app.status)
         elif status.cget("text") in ("", "Loading speech model..."):

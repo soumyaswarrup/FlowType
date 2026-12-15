@@ -67,7 +67,7 @@ class PynputKeys:
                "shift": ("shift", "shift_l", "shift_r"), "windows": ("cmd", "cmd_l", "cmd_r"),
                "cmd": ("cmd", "cmd_l", "cmd_r"), "option": ("alt", "alt_l", "alt_r")}
     # Option+letter on a Mac produces a symbol; map the ones FlowType's shortcuts use back to letters.
-    MAC_OPTION = {"∂": "d", "\xa0": "space"}
+    MAC_OPTION = {"∂": "d", "√": "v", "®": "r", "\xa0": "space"}
 
     def __init__(self):
         from pynput import keyboard as pk
