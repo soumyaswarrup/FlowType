@@ -1,0 +1,30 @@
+name: Publish verified desktop preview
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/desktop-preview.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify archived builds and publish once
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          tag=v1.6.0-preview.1
+          if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          gh api "repos/$GH_REPO/actions/artifacts/16867831098/zip" > win.zip
+          gh api "repos/$GH_REPO/actions/artifacts/16867462172/zip" > mac.zip
+          echo '03a081e72350baa44c4cb98d41f895cb189d942b71b06f2d630e84e9a05278af  win.zip' | sha256sum -c -
+          echo 'f5c695dbad7dfdc507717e55c608def7f221cc94699f565033ac37b1380bf8e4  mac.zip' | sha256sum -c -
+          unzip win.zip FlowType-Setup.exe
+          unzip mac.zip FlowType-macOS-arm64.zip
+          unzip -tq FlowType-macOS-arm64.zip
+          sha256sum FlowType-Setup.exe FlowType-macOS-arm64.zip > SHA256SUMS.txt
+          gh release create "$tag" --target e70845c6827d53a1747559dbd16cab1d9a861762 --prerelease --title "FlowType desktop preview 1" --notes "Windows x64 and Apple silicon. Includes the local dictation pad, live preview, app styles and searchable history. Windows is unsigned. The Mac build is ad-hoc signed and not notarized. See https://flowtype-studio.vercel.app/download.html for setup and first-run permissions." FlowType-Setup.exe FlowType-macOS-arm64.zip SHA256SUMS.txt
+          gh release view "$tag" --json url,assets

@@ -3,7 +3,9 @@
 Hold a key, speak, and your words are typed into **any app** on Windows, macOS or Linux: WhatsApp Web, Gmail, Outlook, Word, Slack, ChatGPT, Claude…
 Speech recognition runs **offline on your PC** (OpenAI Whisper via faster-whisper). Free, no account needed.
 
-![FlowType on-screen indicator](screenshot.png)
+[Download and setup guide](https://flowtype-studio.vercel.app/download.html) · [Windows x64 preview](https://github.com/soumyaswarrup/FlowType/releases/download/v1.6.0-preview.1/FlowType-Setup.exe) · [Apple silicon preview](https://github.com/soumyaswarrup/FlowType/releases/download/v1.6.0-preview.1/FlowType-macOS-arm64.zip) · [Web studio](https://flowtype-studio.vercel.app/)
+
+The desktop preview is unsigned on Windows and ad-hoc signed without Apple notarization on Mac. Web studio uses browser speech recognition, which may send audio to the browser provider.
 
 ## Desktop preview
 
@@ -28,10 +30,10 @@ Choose **Open history** from the tray to search the latest 500 saved entries by 
 
 ## ⬇️ Install — pick one
 
-### Windows (recommended): the installer
+### Windows stable release installer
 1. Go to **[Releases](../../releases/latest)** and download **`FlowType-Setup.exe`**.
 2. Run it and click through the usual installer: *Next → Install → Finish*. It adds FlowType to the Start menu (plus a Desktop icon and start-at-sign-in if you tick those), and starts it.
-   - If Windows says *"Windows protected your PC"*, click **More info → Run anyway**. That appears for every new app that isn't code-signed yet.
+   - If Windows says *"Windows protected your PC"*, use the source installation instructions below or Web studio.
 3. The first launch downloads the speech model (~500 MB), so wait a few minutes before your first try.
 4. To uninstall: **Settings → Apps → FlowType → Uninstall**.
 
