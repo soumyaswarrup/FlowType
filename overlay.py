@@ -17,11 +17,11 @@ import platform_support as ps
 
 SS = 2  # draw at 2x, then scale down = smooth edges
 
-BG_TOP = (43, 40, 77)
-BG_BOTTOM = (21, 20, 42)
+BG_TOP = (36, 35, 37)
+BG_BOTTOM = (14, 14, 15)
 EDGE = (255, 255, 255, 26)
 TEXT = (243, 244, 246)
-MUTED = (193, 191, 220)
+MUTED = (199, 198, 201)
 GREEN = (34, 197, 94)
 RED = (239, 68, 68)
 AMBER = (245, 158, 11)
@@ -167,7 +167,7 @@ class Overlay:
 
         if st == "listening":
             label_width = self.f_main.getlength(self.text) / SS
-            desired = 580 * s if preview else max(300 * s, 208 * s + label_width)
+            desired = 580 * s if preview else max(236 * s, 154 * s + label_width)
             self.W = int(min(desired, self.root.winfo_screenwidth() * 0.92))
         else:
             tw = self.f_main.getlength(self.text + "...") / SS
@@ -201,7 +201,7 @@ class Overlay:
             self._mic_glyph(d, ix, cy, r * 0.62)
             # waves
             unit = s * SS
-            tx = int(min(184 * unit, max(94 * unit, W - 24 * unit - label_width * SS)))
+            tx = int(min((154 if preview else 130) * unit, max(94 * unit, W - 24 * unit - label_width * SS)))
             x0, x1 = int(54 * unit), int(tx - 16 * unit)
             amp = (3 + 15 * self.lvl) * s * SS
             self._waves(d, x0, x1, cy, amp, t, WAVES_CMD if command else WAVES, g)
@@ -294,6 +294,12 @@ class Overlay:
         try:
             while True:
                 state, text = self.app.ui.get_nowait()
+                if state == "history_changed":
+                    import settings_window
+                    window = settings_window._open.get("w")
+                    if window and window.winfo_exists():
+                        window.event_generate("<<RefreshHome>>")
+                    continue
                 if state == "ask":  # input box requested from another thread
                     import tkinter as tk
                     from tkinter import simpledialog

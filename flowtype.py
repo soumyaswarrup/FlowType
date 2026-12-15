@@ -695,6 +695,7 @@ class App:
                     "time": datetime.datetime.now().isoformat(timespec="seconds"),
                     "seconds": round(secs, 1), "app": title, "raw": raw, "text": text,
                 }, ensure_ascii=False) + "\n")
+            self.ui.put(("history_changed", None))
         except Exception as e:
             log.warning("History write failed: %s", e)
 
@@ -1149,7 +1150,7 @@ class App:
             M(lambda item: f"Update to FlowType {self.update_info[0]}" if self.update_info else "Up to date",
               self.install_update, visible=lambda item: bool(self.update_info)),
             pystray.Menu.SEPARATOR,
-            M("Settings…", self.open_settings, default=True),
+            M("Open FlowType…", self.open_settings, default=True),
             M(lambda item: "Stop meeting notes" if self.recording and self.rec_source == "meeting" else "Start meeting notes",
               self.toggle_meeting),
             M("Transcribe an audio / video file…", self.transcribe_file),

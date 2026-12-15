@@ -18,10 +18,10 @@ GRAMMAR = [("off", "Off"), ("online", "Online (LanguageTool)"), ("offline", "Off
 MOUSE = [("", "Off"), ("middle", "Middle button"), ("x1", "Back side button"), ("x2", "Forward side button")]
 
 
-INK = "#191d35"
-DIM = "#626982"
-ACCENT = "#6146dc"
-NAV = "#191931"
+INK = "#242321"
+DIM = "#696862"
+ACCENT = "#292827"
+NAV = "#f6f5f1"
 LINE = "#dde0ec"
 
 
@@ -51,6 +51,84 @@ def _theme(w):
     style.configure("Treeview.Heading", background="#f3f4fa", padding=7, foreground=DIM)
 
 
+def _home(parent, app, path):
+    import datetime
+    import textproc
+
+    stats = ttk.Frame(parent)
+    stats.pack(fill="x", pady=(0, 20))
+    values = []
+    for i, title in enumerate(("Words", "Dictations", "Est. time saved")):
+        stats.columnconfigure(i, weight=1, uniform="stats")
+        value = ttk.Label(stats, font=(ps.UI_FONT, 17, "bold"))
+        value.grid(row=0, column=i, sticky="w")
+        ttk.Label(stats, text=title, style="Muted.TLabel").grid(row=1, column=i, sticky="w")
+        values.append(value)
+
+    tint = "#eeeaff"
+    banner = tk.Frame(parent, bg=tint, padx=18, pady=15)
+    banner.pack(fill="x")
+    wave = tk.Canvas(banner, width=92, height=56, bg=tint, highlightthickness=0)
+    wave.pack(side="right")
+    for i, height in enumerate((3, 6, 11, 6, 14, 23, 16, 8, 13, 19, 10, 5, 3)):
+        x = 4 + i * 7
+        wave.create_line(x, 28-height, x, 28+height, width=4, capstyle="round", fill="#8569d7")
+    hotkey = app.cfg.get("hotkey_hold", "ctrl+alt").title().replace("+", " + ")
+    tk.Label(banner, text=f"Hold {hotkey} to talk", font=(ps.UI_FONT, 13, "bold"),
+             bg=tint, fg=INK).pack(anchor="w")
+    tk.Label(banner, text="Click a text field, speak, then release to insert.",
+             font=(ps.UI_FONT, 10), bg=tint, fg="#504669").pack(anchor="w", pady=(5, 0))
+    header = ttk.Frame(parent)
+    header.pack(fill="x", pady=(22, 6))
+    ttk.Label(header, text="Recent dictations", font=(ps.UI_FONT, 12, "bold")).pack(side="left")
+    ttk.Button(header, text="Search history", command=lambda: open_history(parent.winfo_toplevel().master, app, path)).pack(side="right")
+    feed = ttk.Frame(parent)
+    feed.pack(fill="both", expand=True)
+
+    def copy(button, text):
+        try:
+            app.pc.copy(text)
+            button.configure(text="Copied")
+        except Exception:
+            button.configure(text="Retry")
+        parent.after(1600, lambda: button.configure(text="Copy") if button.winfo_exists() else None)
+
+    def refresh():
+        for child in feed.winfo_children():
+            child.destroy()
+        try:
+            data = textproc.compute_stats(path)
+            rows = recent_history(path, 3)
+        except OSError:
+            for value in values:
+                value.configure(text="—")
+            ttk.Label(feed, text="Could not read local history.").pack(anchor="w")
+            return
+        for label, value in zip(values, (f"{data['words']:,}", str(data["sessions"]),
+                                         f"{data['saved_min']:.0f} min")):
+            label.configure(text=value)
+        if not rows:
+            prompt = "Your first saved dictation will appear here." if app.cfg.get("save_history", True) else "History is off. You can change this in Privacy."
+            ttk.Label(feed, text=prompt, style="Muted.TLabel").pack(anchor="w", pady=16)
+        for row in rows:
+            tk.Frame(feed, height=1, bg=LINE).pack(fill="x")
+            item = ttk.Frame(feed, padding=(0, 10))
+            item.pack(fill="x")
+            stamp = row["time"][:10]
+            if stamp == datetime.date.today().isoformat():
+                stamp = row["time"][11:16]
+            ttk.Label(item, text=stamp, width=11, style="Muted.TLabel").pack(side="left")
+            button = ttk.Button(item, text="Copy", width=6)
+            button.configure(command=lambda b=button, v=row["text"]: copy(b, v))
+            button.pack(side="right")
+            text = " ".join(row["text"].split())
+            ttk.Label(item, text=text[:44] + ("…" if len(text) > 44 else ""), width=1).pack(
+                side="left", fill="x", expand=True, padx=(0, 8))
+
+    parent.bind("<Map>", lambda _: refresh())
+    parent.winfo_toplevel().bind("<<RefreshHome>>", lambda _: refresh() if parent.winfo_ismapped() else None)
+
+
 def _sidebar(w, app, path, version):
     rail = tk.Frame(w, bg=NAV, padx=14, pady=22)
     rail.pack(side="left", fill="y")
@@ -62,9 +140,9 @@ def _sidebar(w, app, path, version):
     for i, h in enumerate((3, 7, 10, 6, 3)):
         x = 8 + i * 4
         mark.create_line(x, 16-h, x, 16+h, width=2, capstyle="round", fill="white")
-    tk.Label(brand, text="FlowType", bg=NAV, fg="white",
+    tk.Label(brand, text="FlowType", bg=NAV, fg=INK,
              font=(ps.UI_FONT, 14, "bold")).pack(side="left", padx=7)
-    tk.Label(rail, text=f"v{version}", bg=NAV, fg="#aaaac6",
+    tk.Label(rail, text=f"v{version}", bg=NAV, fg="#716e66",
              font=(ps.UI_FONT, 9)).pack(side="bottom", anchor="w", padx=14)
     main = ttk.Frame(w)
     main.pack(fill="both", expand=True)
@@ -76,15 +154,20 @@ def _sidebar(w, app, path, version):
 
     def nav(label, action):
         btn = tk.Button(rail, text=label, command=action, anchor="w", width=15, padx=14, pady=10,
-                        font=(ps.UI_FONT, 10), bg=NAV, fg="#d1d1e5", activebackground="#38365c",
-                        activeforeground="white", relief="flat", borderwidth=0, highlightthickness=1,
+                        font=(ps.UI_FONT, 10), bg=NAV, fg="#575550", activebackground="#e9e7e1",
+                        activeforeground=INK, relief="flat", borderwidth=0, highlightthickness=1,
                         highlightbackground=NAV, highlightcolor="#b1a2ff", cursor="hand2")
         btn.pack(fill="x", pady=2)
         return btn
 
     def select(name):
+        if hasattr(main, "footer"):
+            if name == "Home":
+                main.footer.pack_forget()
+            else:
+                main.footer.pack(side="bottom", fill="x", before=stack)
         for key, (button, frame) in sections.items():
-            button.configure(bg=ACCENT if key == name else NAV, fg="white" if key == name else "#d1d1e5")
+            button.configure(bg="#e6e3dc" if key == name else NAV, fg=INK if key == name else "#575550")
             if key == name:
                 frame.grid()
             else:
@@ -100,6 +183,8 @@ def _sidebar(w, app, path, version):
         sections[name] = (nav(name, lambda: select(name)), frame)
         return content
 
+    home = page("Home", "Your last 7 days of saved dictation")
+    _home(home, app, path)
     pages = [page(*item) for item in (
         ("Dictation", "Choose how FlowType listens, formats and inserts your words."),
         ("Shortcuts", "Use + between keys. Restart FlowType to apply shortcut changes."),
@@ -107,9 +192,9 @@ def _sidebar(w, app, path, version):
         ("Dictionary", "Teach FlowType your names, acronyms and preferred spellings."),
         ("Privacy", "Control where dictation pauses and what stays on this device."),
         ("About", "Your version, activity and speech engine status."))]
-    tk.Frame(rail, height=1, bg="#383857").pack(fill="x", pady=12, padx=10)
+    tk.Frame(rail, height=1, bg="#dedbd4").pack(fill="x", pady=12, padx=10)
     nav("Open history", lambda: open_history(w.master, app, path))
-    select("Dictation")
+    select("Home")
     return main, pages
 
 
@@ -144,7 +229,7 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
     cfg = app.cfg
     w = tk.Toplevel(root)
     _open["w"] = w
-    w.title("FlowType settings")
+    w.title("FlowType")
     w.attributes("-topmost", True)
     w.after(400, lambda: w.attributes("-topmost", False))
     _theme(w)
@@ -264,6 +349,7 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
             history = _open.get("history")
             if history and history.winfo_exists():
                 history.destroy()
+            w.event_generate("<<RefreshHome>>")
             app.ui.put(("info", "History deleted"))
     ttk.Button(btns, text="Delete history", style="Danger.TButton", command=clear_history).pack(side="left")
     ttk.Button(btns, text="Privacy policy", command=lambda: ps.open_path(privacy_path)
@@ -279,7 +365,7 @@ def open_settings(root, app, save_settings, history_path, privacy_path, version)
 
     # ---------------------------------------------------------- buttons
     bar = ttk.Frame(main, padding=(28, 12, 28, 20))
-    bar.pack(side="bottom", fill="x", before=main.winfo_children()[0])
+    main.footer = bar
 
     def close():
         _open["w"] = None

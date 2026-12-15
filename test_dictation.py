@@ -94,13 +94,31 @@ class DictationTests(unittest.TestCase):
         app.tone_setting.return_value = "auto"
         app.grammar_state.return_value = "off"
         app.stats_text.return_value = "This week"
-        settings_window.open_settings(root, app, Mock(), "history.jsonl", "PRIVACY.md", "test")
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "history.jsonl"
+        path.write_text('{"text":"First dictation"}\n', encoding="utf8")
+        settings_window.open_settings(root, app, Mock(), path, "PRIVACY.md", "test")
         root.update()
         window = settings_window._open["w"]
         rail, main = window.winfo_children()
         stack = main.winfo_children()[0]
         buttons = [b for b in rail.winfo_children() if isinstance(b, tk.Button)]
-        self.assertEqual(len(buttons), 7)
+        self.assertEqual(len(buttons), 8)
+        from tkinter import ttk
+
+        def copies(widget):
+            for child in widget.winfo_children():
+                if isinstance(child, ttk.Button) and child["text"] == "Copy":
+                    yield child
+                yield from copies(child)
+
+        next(copies(stack)).invoke()
+        app.pc.copy.assert_called_with("First dictation")
+        path.unlink()
+        window.event_generate("<<RefreshHome>>")
+        root.update()
+        self.assertFalse(list(copies(stack)))
         for button in buttons[:-1]:
             button.invoke()
             root.update()
