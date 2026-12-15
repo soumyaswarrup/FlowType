@@ -1,14 +1,8 @@
 'use strict'
 const $=id=>document.getElementById(id)
 const draft=$('draft'),mic=$('mic'),style=$('styleChoice'),lang=$('lang')
-for(let i=0;i<44;i++){
- const p=document.createElementNS('http://www.w3.org/2000/svg','path')
- p.setAttribute('d', 'M0 80 C160 '+(80+i)+' 176 '+(-135+i*7)+' 297 '+(76+i*.5)+' S450 '+(i*6-95)+' 540 '+(i*4))
- p.setAttribute('fill','none')
- p.setAttribute('stroke','hsla('+(155+i*1.25)+',85%,70%,.48)')
- p.style.animationDelay=(-i*.035)+'s'
- $('wave').append(p)
-}
+$('home').onclick=()=>show(0)
+let cleared=''
 let timeout,original='',recognition=null
 function notify(message){
  $('toast').textContent=message
@@ -39,6 +33,9 @@ tabs.forEach((b,i)=>b.onclick=()=>show(i))
 $('all').onclick=()=>show(1)
 function count(){
  const n=draft.value.match(/\S+/gu)?.length||0
+ if(draft.value)cleared=''
+ $('restore').hidden=!cleared||!!recognition
+ $('clear').hidden=!$('restore').hidden
  $('count').textContent=n+' word'+(n===1?'':'s')
  for(const id of ['copy','save','clear'])$(id).disabled=!n||!!recognition
 }
@@ -47,7 +44,7 @@ function setText(t){
  original=draft.value=t
  count()
 }
-draft.oninput=()=>setText(draft.value)
+draft.oninput=()=>{style.selectedIndex=0;original=draft.value;count()}
 style.onchange=()=>{
  let t=original
  if(['Formal','Email','Document'].includes(style.value)&&t.trim()){
@@ -66,7 +63,8 @@ async function copy(text){
  catch{notify('Select the text and copy it manually.')}
 }
 $('copy').onclick=()=>copy(draft.value)
-$('clear').onclick=()=>{if(confirm('Clear this draft?'))setText('')}
+$('clear').onclick=()=>{cleared=draft.value;setText('');draft.focus()}
+$('restore').onclick=()=>{setText(cleared);draft.focus()}
 $('save').onclick=()=>{
  if(persist('history',[{time:Date.now(),text:draft.value},...notes]))notify('Saved on this device')
 }
@@ -113,7 +111,8 @@ $('form').onsubmit=e=>{
 let rules=load('rules')
 function theme(dark){
  document.documentElement.classList.toggle('dark',dark)
- $('theme').textContent=dark?'☀':'☾'
+ $('theme').innerHTML=dark?'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M7 12a5 5 0 1 0 10 0 5 5 0 1 0-10 0M12 1v2m0 18v2M1 12h2m18 0h2M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>':'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></svg>'
+ $('theme').title=dark?'Use light mode':'Use dark mode'
  try{localStorage.setItem('flowtype-dark',JSON.stringify(dark))}catch{}
 }
 theme(load('dark')===true)
@@ -192,6 +191,8 @@ function activity(){
  const max=Math.max(1,...series.map(x=>x.words))
  const label=d=>d.toLocaleDateString(undefined,{month:'short',day:'numeric'})
  $('since').textContent=label(series[0].d)
+ chart.hidden=!total
+ $('since').parentElement.hidden=!total
  $('detail').textContent=total?'Select a day for details.':'Save a transcript to start tracking.'
  for(const day of series){
   const b=element(chart,'button','')
@@ -248,6 +249,7 @@ function active(on){
  $('action').textContent=on?'Stop dictation':'Start dictation'
  mic.classList.toggle('live',on)
  $('wave').classList.toggle('running',on)
+ $('example').disabled=on
  count()
 }
 mic.onclick=()=>{

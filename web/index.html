@@ -3,26 +3,42 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>FlowType — Voice studio</title>
+<link rel="icon" href="mark.svg" type="image/svg+xml">
 <link rel="stylesheet" href="studio.css">
-<header><div class="logo"><svg width="36" height="36" viewBox="0 0 24 24"><path d="M2 10v4m5-9v14m5-17v20m5-15v10m5-7v4" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/></svg>FlowType</div>
-<nav><button class="active">Studio</button><button>History</button><button>Snippets</button><button>Dictionary</button></nav><div class="row"><button id="theme" aria-label="Switch theme">☾</button>
+<header><button id="home" class="logo" aria-label="FlowType studio"><img src="mark.svg" alt="" width="40" height="40">FlowType</button>
+<nav><button class="active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 5a3 3 0 0 1 6 0v7a3 3 0 0 1-6 0zM5 11a7 7 0 0 0 14 0M12 18v4"/></svg>Studio</button><button><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2"/></svg>History</button><button><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 4h16v13H9l-5 4zM8 9h8m-8 4h4"/></svg>Snippets</button><button><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Dictionary</button></nav><div class="row"><button id="theme" aria-label="Switch theme">☾</button>
 <a class="border" href="https://github.com/soumyaswarrup/FlowType/releases" target="_blank" rel="noopener">Desktop app <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 13L13 3M4 3H13V12"/></svg></a></div></header>
 <main>
 <section class="dashboard"><div class="editor">
-<div class="row"><h1>Voice studio<span>.</span></h1><select id="lang" aria-label="Recognition language"><option value="en-IN">English (India)</option><option value="mix">Hinglish · beta</option><option value="hi-IN">Hindi</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="es-ES">Spanish</option><option value="fr-FR">French</option></select></div>
-<div class="card"><div class="hero"><svg id="wave" viewBox="0 0 520 155" preserveAspectRatio="none" aria-hidden="true"></svg>
+<div class="row"><h1>Voice studio</h1><select id="lang" title="Choose your dictation language" aria-label="Recognition language"><option value="en-IN">English (India)</option><option value="mix">Hinglish · beta</option><option value="hi-IN">Hindi</option><option value="en-US">English (US)</option><option value="en-GB">English (UK)</option><option value="es-ES">Spanish</option><option value="fr-FR">French</option></select></div>
+<div class="card"><div class="hero"><svg id="wave" viewBox="0 0 800 218" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x2=".25" y2="1"><stop stop-color="#e5d8fc"/><stop offset=".67" stop-color="#ffcaac"/><stop offset="1" stop-color="#ffa581"/></linearGradient>
+<linearGradient id="haze"><stop stop-color="#fff1dc"/><stop offset=".48" stop-color="#fff1dc" stop-opacity=".94"/><stop offset=".85" stop-color="#fff1dc" stop-opacity="0"/></linearGradient>
+<pattern id="lines" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4L4 0" stroke="#612548" opacity=".2"/></pattern>
+</defs>
+<path fill="url(#sky)" d="M0 0H800V218H0Z"/>
+<circle cx="640" cy="91" r="58" fill="#fff8ce"/>
+<path fill="#ff946a" d="M0 148Q170 86 358 138T628 120Q730 54 800 100V218H0Z"/>
+<path fill="#eb553a" d="M0 160Q170 223 357 134T631 142Q721 172 800 109V218H0Z"/>
+<path fill="#943856" d="M0 202Q181 122 385 171T689 153Q750 114 800 129V218H0Z"/>
+<path fill="url(#lines)" d="M0 202Q181 122 385 171T689 153Q750 114 800 129V218H0Z"/>
+<path fill="#382445" d="M0 210Q227 224 413 181T663 182Q740 211 800 154V218H0Z"/>
+<path fill="url(#haze)" d="M0 0H800V218H0Z"/>
+<path d="M518 53q8-2 13 5 2-9 12-10m8 24q6-3 10 3 2-7 8-8m-75 11q5-1 9 4 2-6 8-7" stroke="#502947" stroke-width="2" fill="none" stroke-linecap="round"/>
+</svg>
 <canvas id="meter" width="640" height="100" hidden></canvas><div class="dock"><button id="mic" class="primary"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3"/></svg><span id="action">Start dictation</span></button><time id="timer">00:00</time></div>
-<p id="state" role="status">Ready to record</p></div>
-<div class="label">TRANSCRIPT</div><textarea id="draft" aria-label="Transcript" placeholder="Speak your mind, or type here…" rows="5"></textarea>
-<div class="tools"><div class="row"><select id="styleChoice" aria-label="Writing style"><option>Original</option><option>Formal</option><option>Casual</option><option>Email</option><option>Chat</option><option>Document</option></select><span id="count" class="small">0 words</span></div>
-<div class="row"><button id="clear">Clear</button><button id="save" class="border">Save to history</button><button id="copy" class="primary">Copy</button></div></div></div>
-<p class="note">Your browser may send audio to its speech provider. Saved text stays in this browser. For offline dictation, use the desktop app.</p>
+<p id="state" role="status">Tap once to start, again to stop.</p></div>
+<div class="label row"><h2>Transcript</h2><span id="count" class="small">0 words</span></div><textarea id="draft" aria-label="Transcript" placeholder="Start dictation or type here…" rows="4"></textarea>
+<div class="tools"><div class="row"><label for="styleChoice" class="small">Style</label><select id="styleChoice" aria-label="Writing style"><option>Original</option><option>Formal</option><option>Casual</option><option>Email</option><option>Chat</option><option>Document</option></select></div>
+<div class="row"><button id="clear">Clear</button><button id="restore" hidden>Undo clear</button><button id="save" class="border"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M6 3h12v18l-6-5-6 5z"/></svg>Save to history</button><button id="copy" class="primary"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M9 8h11v13H9zM5 16H3V3h12v2"/></svg>Copy</button></div></div></div>
+<p class="note">Saved text stays in this browser. Your browser may send audio to its speech provider.</p>
 <p class="note" id="beta" hidden>Hinglish converts Hindi speech to Latin letters locally and keeps English text. Mixed-language accuracy varies by browser.</p></div>
-<aside><div class="card pad"><div class="row"><h2>Activity</h2><select id="range" aria-label="Activity period"><option value="7">7 days</option><option value="30">30 days</option></select></div>
+<aside><div class="card pad"><div class="row"><h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 20V9m8 11V3m8 17v-7"/></svg>Activity</h2><select id="range" aria-label="Activity period"><option value="7">7 days</option><option value="30">30 days</option></select></div>
 <div class="metrics"><div><strong id="words">0</strong>Saved words</div><div><strong id="total">0</strong>Transcripts</div></div>
 <div id="chart"></div><div class="row small"><span id="since"></span><span>Today</span></div><div id="detail" class="note" aria-live="polite">Select a day to see word count.</div></div>
-<div class="card pad tips"><h2>Voice shortcuts</h2><p>Say a phrase on its own.</p>
-<button id="example">“New paragraph” <span>↵</span></button><button id="shortcut">“Insert signature” <span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 13L13 3M4 3H13V12"/></svg></span></button><button id="custom">+ Custom command</button></div></aside>
+<div class="card pad tips"><h2><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M14 2 4 14h7l-1 8 10-12h-7z"/></svg>Voice shortcuts</h2><p>Say “new paragraph” or add your own shortcuts.</p>
+<button id="example">Insert paragraph break <span>↵</span></button><button id="shortcut">Set up a signature <span><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 13L13 3M4 3H13V12"/></svg></span></button><button id="custom">+ Custom command</button></div></aside>
 <div class="recent"><div class="row sub"><h2>Recently saved</h2><button id="all">View history →</button></div><div id="recent" class="stack"></div></div>
 </section>
 <section hidden><h1>History</h1><input type="search" id="search" placeholder="Search saved transcripts" aria-label="Search saved transcripts"><p class="note">Saved on this browser only.</p><div id="historyList" class="stack"></div></section>
