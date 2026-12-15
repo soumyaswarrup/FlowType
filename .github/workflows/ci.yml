@@ -78,10 +78,18 @@ jobs:
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DMyAppVersion=1.6.0" scripts\windows\FlowType-installer.iss
           if ($LASTEXITCODE) { exit 1 }
           Move-Item dist\FlowType-Setup.exe FlowType-Setup.exe
-      - name: Package macOS and test the bundle
+      - name: Bundle macOS
         if: runner.os == 'macOS'
+        timeout-minutes: 8
+        run: bash scripts/macos/build.sh package
+      - name: Sign and archive macOS
+        if: runner.os == 'macOS'
+        timeout-minutes: 4
+        run: bash scripts/macos/build.sh sign
+      - name: Verify Mac app
+        if: runner.os == 'macOS'
+        timeout-minutes: 4
         run: |
-          bash scripts/macos/build.sh
           mkdir -p "$HOME/Library/Application Support/FlowType"
           echo '{"model":"tiny.en"}' > "$HOME/Library/Application Support/FlowType/config.json"
           dist/FlowType.app/Contents/MacOS/FlowType --selftest "$PWD/selftest.txt"
